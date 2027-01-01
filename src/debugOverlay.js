@@ -5,7 +5,7 @@ import {
   toWorld,
   validateVenueClearance,
   vecToWorld,
-} from './stageSpace.js?v=3';
+} from './stageSpace.js?v=4';
 
 /**
  * Toggleable Tron-style X-Ray Debug Overlay.
@@ -108,24 +108,40 @@ export function createDebugOverlay(cameraRig) {
 
   // Live camera rail lines indexed by preset id
   const railEntries = new Map();
+  const clipCache = new Map();
   let lastClips = [];
+  let currentVenue = null;
+  let dirty = true;
 
-  function buildAnchorGizmo(worldPos, color, radius = 0.65) {
+  // Shared geometries & materials for debug gizmos so rebuilding never leaks GPU memory
+  const sharedSocketGeo = new THREE.OctahedronGeometry(0.24, 0);
+  const sharedSocketMat = new THREE.MeshBasicMaterial({ color: 0xffe14d, wireframe: true });
+  const sharedBeadGeo = new THREE.SphereGeometry(0.08, 6, 6);
+  const sharedPinGeo = new THREE.ConeGeometry(0.16, 0.45, 6);
+  const sharedBoothRingGeo = new THREE.RingGeometry(1.4 * 0.85, 1.4, 28);
+  const sharedFloorRingGeo = new THREE.RingGeometry(2.2 * 0.85, 2.2, 28);
+  const sharedBoothMat = new THREE.MeshBasicMaterial({ color: 0xff3ec8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  const sharedBoothWireMat = new THREE.MeshBasicMaterial({ color: 0xff3ec8, wireframe: true });
+  const sharedFloorMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  const sharedFloorWireMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4, wireframe: true });
+  const sharedClipFillMat = new THREE.MeshBasicMaterial({
+    color: 0xff2233,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  });
+  const sharedClipWireMat = new THREE.LineBasicMaterial({ color: 0xff3344 });
+
+  function buildAnchorGizmo(worldPos, ringGeo, ringMat, pinMat) {
     const g = new THREE.Group();
     g.position.copy(worldPos);
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.85, radius, 28),
-      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
-    );
+    const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.05;
     g.add(ring);
 
-    const pin = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.45, 6),
-      new THREE.MeshBasicMaterial({ color, wireframe: true })
-    );
+    const pin = new THREE.Mesh(sharedPinGeo, pinMat);
     pin.rotation.x = Math.PI;
     pin.position.y = 1.75;
     g.add(pin);
@@ -133,28 +149,54 @@ export function createDebugOverlay(cameraRig) {
     return g;
   }
 
+  function disposeGroupGeometries(group, skipSet) {
+    group.traverse((obj) => {
+      if (obj.geometry && !skipSet.has(obj.geometry)) {
+        obj.geometry.dispose();
+      }
+    });
+  }
+
+  const sharedGeos = new Set([
+    sharedSocketGeo,
+    sharedBeadGeo,
+    sharedPinGeo,
+    sharedBoothRingGeo,
+    sharedFloorRingGeo,
+  ]);
+
   /**
-   * Rebuild anchor markers, all 5 camera rails, and run automated AABB clip validation
-   * against the currently mounted venue.
+   * Run & cache AABB clearance validation for a venue (call once while visible at boot).
    */
-  function syncToVenue(venue) {
+  function preValidateVenue(venue, force = false) {
+    if (!force && clipCache.has(venue.id)) {
+      return clipCache.get(venue.id);
+    }
+    const clips = validateVenueClearance(venue.root);
+    clipCache.set(venue.id, clips);
+    return clips;
+  }
+
+  /**
+   * Rebuild the X-Ray 3D visuals (anchors, 5 camera rails, clip boxes).
+   * Only runs when X-Ray is actually visible so normal swaps do ZERO geometry work!
+   */
+  function rebuildVisuals(venue) {
     const anchors = venue.anchors;
 
     // 1. Anchor markers
     anchorsGroup.clear();
-    anchorsGroup.add(buildAnchorGizmo(vecToWorld(anchors.DJ_BOOTH.pos), 0xff3ec8, 1.4));
-    anchorsGroup.add(buildAnchorGizmo(vecToWorld(anchors.DANCE_FLOOR.pos), 0x00f5d4, 2.2));
+    anchorsGroup.add(buildAnchorGizmo(vecToWorld(anchors.DJ_BOOTH.pos), sharedBoothRingGeo, sharedBoothMat, sharedBoothWireMat));
+    anchorsGroup.add(buildAnchorGizmo(vecToWorld(anchors.DANCE_FLOOR.pos), sharedFloorRingGeo, sharedFloorMat, sharedFloorWireMat));
 
-    // Socket diamonds for RIG_SOCKETS
-    const socketMat = new THREE.MeshBasicMaterial({ color: 0xffe14d, wireframe: true });
-    const socketGeo = new THREE.OctahedronGeometry(0.24, 0);
     for (const arr of [...anchors.RIG_SOCKETS.trussHeads, anchors.RIG_SOCKETS.laserOrigin]) {
-      const m = new THREE.Mesh(socketGeo, socketMat);
+      const m = new THREE.Mesh(sharedSocketGeo, sharedSocketMat);
       vecToWorld(arr, m.position);
       anchorsGroup.add(m);
     }
 
-    // 2. All 5 Camera Rails
+    // 2. All 5 Camera Rails (dispose previous dynamic BufferGeometries)
+    disposeGroupGeometries(railsGroup, sharedGeos);
     railsGroup.clear();
     railEntries.clear();
 
@@ -169,16 +211,14 @@ export function createDebugOverlay(cameraRig) {
       const line = new THREE.Line(geo, mat);
       railsGroup.add(line);
 
-      // Bead dots every 9 samples along the rail so direction/height read clearly
       const beadGroup = new THREE.Group();
       const beadMat = new THREE.MeshBasicMaterial({
         color: preset.railColor,
         transparent: true,
         opacity: 0.55,
       });
-      const beadGeo = new THREE.SphereGeometry(0.08, 6, 6);
       for (let i = 0; i < pts.length; i += 9) {
-        const dot = new THREE.Mesh(beadGeo, beadMat);
+        const dot = new THREE.Mesh(sharedBeadGeo, beadMat);
         dot.position.copy(pts[i]);
         beadGroup.add(dot);
       }
@@ -187,9 +227,9 @@ export function createDebugOverlay(cameraRig) {
       railEntries.set(preset.id, { line, mat, beadGroup, beadMat, baseColor: preset.railColor });
     }
 
-    // 3. Automated Clearance Validation
+    // 3. Clip Alert Boxes (from cached validation)
+    disposeGroupGeometries(clipsGroup, sharedGeos);
     clipsGroup.clear();
-    lastClips = validateVenueClearance(venue.root);
     for (const clip of lastClips) {
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
@@ -197,31 +237,37 @@ export function createDebugOverlay(cameraRig) {
       clip.intersectionBox.getCenter(center);
 
       const alertGeo = new THREE.BoxGeometry(size.x, size.y, size.z);
-      const alertMesh = new THREE.Mesh(
-        alertGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xff2233,
-          transparent: true,
-          opacity: 0.38,
-          depthWrite: false,
-        })
-      );
+      const alertMesh = new THREE.Mesh(alertGeo, sharedClipFillMat);
       alertMesh.position.copy(center);
       clipsGroup.add(alertMesh);
 
-      const alertWire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(alertGeo),
-        new THREE.LineBasicMaterial({ color: 0xff3344 })
-      );
+      const alertWire = new THREE.LineSegments(new THREE.EdgesGeometry(alertGeo), sharedClipWireMat);
       alertWire.position.copy(center);
       clipsGroup.add(alertWire);
     }
 
+    dirty = false;
+  }
+
+  /**
+   * Sync overlay state to a venue. Uses cached clip results and defers mesh
+   * rebuilds until X-Ray is visible so live venue swaps stay sub-millisecond!
+   */
+  function syncToVenue(venue) {
+    currentVenue = venue;
+    lastClips = preValidateVenue(venue, false);
+    dirty = true;
+    if (root.visible) {
+      rebuildVisuals(venue);
+    }
     return lastClips;
   }
 
   function setVisible(visible) {
     root.visible = Boolean(visible);
+    if (root.visible && dirty && currentVenue) {
+      rebuildVisuals(currentVenue);
+    }
     return root.visible;
   }
 
@@ -231,6 +277,9 @@ export function createDebugOverlay(cameraRig) {
 
   function update(camReport, clockState) {
     if (!root.visible) return;
+    if (dirty && currentVenue) {
+      rebuildVisuals(currentVenue);
+    }
 
     // Highlight active camera rail, dim inactive ones
     const activeId = camReport.preset.id;
@@ -252,6 +301,7 @@ export function createDebugOverlay(cameraRig) {
     root,
     getClips: () => lastClips,
     isVisible: () => root.visible,
+    preValidateVenue,
     setVisible,
     toggle,
     syncToVenue,

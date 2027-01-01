@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { vecToWorld } from './stageSpace.js?v=3';
+import { vecToWorld } from './stageSpace.js?v=4';
 
 /**
  * Swappable Beat-Reactive Lighting & FX Rig.
@@ -78,37 +78,44 @@ export function createLightingRig() {
   uplightGroup.name = 'FloorUplights';
   root.add(uplightGroup);
 
+  // Shared geometries for pooled fixtures (allocated once at boot, zero churn on swap!)
+  const sharedHeadBodyGeo = new THREE.CylinderGeometry(0.22, 0.26, 0.36, 10);
+  const sharedHeadBodyMat = new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.4, metalness: 0.8 });
+  const sharedHeadLensGeo = new THREE.CircleGeometry(0.18, 12);
+  const sharedHeadConeGeo = new THREE.ConeGeometry(1.55, 11.5, 16, 1, true);
+  sharedHeadConeGeo.translate(0, -5.75, 0);
+
+  const sharedUpGlowGeo = new THREE.ConeGeometry(1.1, 4.2, 12, 1, true);
+  const sharedUpPodGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.12, 8);
+
+  // Reusable temporary vector to avoid per-swap Vector3 allocations
+  const tmpFloorWorld = new THREE.Vector3();
+  const tmpBoothWorld = new THREE.Vector3();
+  const tmpWhite = new THREE.Color(0xffffff);
+
   function buildHeadFixture(index) {
     const pivot = new THREE.Group();
 
-    // Compact dark yoke housing above high lane
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.26, 0.36, 10),
-      new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.4, metalness: 0.8 })
-    );
+    const body = new THREE.Mesh(sharedHeadBodyGeo, sharedHeadBodyMat);
     body.userData.ignoreClearance = true;
     pivot.add(body);
 
-    // Glowing lens disk
     const lensMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.18, 12), lensMat);
+    const lens = new THREE.Mesh(sharedHeadLensGeo, lensMat);
     lens.rotation.x = Math.PI / 2;
     lens.position.y = -0.19;
     lens.userData.ignoreClearance = true;
     pivot.add(lens);
 
-    // Soft additive volumetric beam cone
-    const coneGeo = new THREE.ConeGeometry(1.55, 11.5, 16, 1, true);
-    coneGeo.translate(0, -5.75, 0);
     const coneMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.085,
+      opacity: 0.05,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const cone = new THREE.Mesh(coneGeo, coneMat);
+    const cone = new THREE.Mesh(sharedHeadConeGeo, coneMat);
     cone.position.y = -0.18;
     cone.userData.ignoreClearance = true;
     pivot.add(cone);
@@ -121,30 +128,29 @@ export function createLightingRig() {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.05,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const glow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.2, 12, 1, true), mat);
+    const glow = new THREE.Mesh(sharedUpGlowGeo, mat);
     glow.rotation.x = Math.PI; // point upward
     glow.position.y = 2.1;
     glow.userData.ignoreClearance = true;
     group.add(glow);
 
-    const pod = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.22, 0.12, 8),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-    );
+    const podMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+    const pod = new THREE.Mesh(sharedUpPodGeo, podMat);
     pod.position.y = 0.06;
     pod.userData.ignoreClearance = true;
     group.add(pod);
 
-    return { group, mat, podMat: pod.material };
+    return { group, mat, podMat };
   }
 
   /**
-   * Mount the lighting rig onto a venue's resolved anchors & palette.
+   * Reposition pooled lighting fixtures onto a venue's RIG_SOCKETS & palette.
+   * Performs zero geometry/material allocations once the pool is warmed up!
    */
   function mountToVenue(anchors, venuePalette) {
     if (venuePalette) {
@@ -154,36 +160,44 @@ export function createLightingRig() {
     }
 
     // Re-aim hero lights at venue's DANCE_FLOOR & DJ_BOOTH
-    const floorWorld = vecToWorld(anchors.DANCE_FLOOR.pos);
-    const boothWorld = vecToWorld(anchors.DJ_BOOTH.pos);
-    heroKeyLight.target.position.set(floorWorld.x, 1.1, floorWorld.z);
-    heroRimLight.target.position.set(floorWorld.x, 1.3, floorWorld.z);
-    boothSpot.position.set(boothWorld.x, 3.2, boothWorld.z + 0.8);
+    vecToWorld(anchors.DANCE_FLOOR.pos, tmpFloorWorld);
+    vecToWorld(anchors.DJ_BOOTH.pos, tmpBoothWorld);
+    heroKeyLight.target.position.set(tmpFloorWorld.x, 1.1, tmpFloorWorld.z);
+    heroRimLight.target.position.set(tmpFloorWorld.x, 1.3, tmpFloorWorld.z);
+    boothSpot.position.set(tmpBoothWorld.x, 3.2, tmpBoothWorld.z + 0.8);
 
-    // Mount moving heads onto RIG_SOCKETS.trussHeads
-    headGroup.clear();
-    movingHeads.length = 0;
+    // Reposition pooled moving heads onto RIG_SOCKETS.trussHeads
     const headSockets = anchors.RIG_SOCKETS.trussHeads || [];
-    headSockets.forEach((normPos, i) => {
-      const fixture = buildHeadFixture(i);
-      vecToWorld(normPos, fixture.pivot.position);
+    while (movingHeads.length < headSockets.length) {
+      const fixture = buildHeadFixture(movingHeads.length);
       headGroup.add(fixture.pivot);
       movingHeads.push(fixture);
-    });
+    }
+    for (let i = 0; i < movingHeads.length; i++) {
+      const active = i < headSockets.length;
+      movingHeads[i].pivot.visible = active;
+      if (active) {
+        vecToWorld(headSockets[i], movingHeads[i].pivot.position);
+      }
+    }
 
     // Mount laser fan onto RIG_SOCKETS.laserOrigin
     vecToWorld(anchors.RIG_SOCKETS.laserOrigin, laserGroup.position);
 
-    // Mount perimeter uplights onto RIG_SOCKETS.floorUplights
-    uplightGroup.clear();
-    uplights.length = 0;
+    // Reposition pooled perimeter uplights onto RIG_SOCKETS.floorUplights
     const upSockets = anchors.RIG_SOCKETS.floorUplights || [];
-    upSockets.forEach((normPos) => {
+    while (uplights.length < upSockets.length) {
       const up = buildUplightFixture();
-      vecToWorld(normPos, up.group.position);
       uplightGroup.add(up.group);
       uplights.push(up);
-    });
+    }
+    for (let i = 0; i < uplights.length; i++) {
+      const active = i < upSockets.length;
+      uplights[i].group.visible = active;
+      if (active) {
+        vecToWorld(upSockets[i], uplights[i].group.position);
+      }
+    }
   }
 
   function cycleIntensity() {
@@ -206,7 +220,7 @@ export function createLightingRig() {
     const colA = swapBar ? state.palette.secondary : state.palette.primary;
     const colB = swapBar ? state.palette.primary : state.palette.secondary;
 
-    heroKeyLight.color.copy(colA).lerp(new THREE.Color(0xffffff), 0.45);
+    heroKeyLight.color.copy(colA).lerp(tmpWhite, 0.45);
     heroKeyLight.intensity = (75 + pulse * 30) * (isChill ? 0.75 : 1.0);
     heroRimLight.color.copy(colB);
     heroRimLight.intensity = (65 + pulse * 38) * mul;
@@ -222,7 +236,9 @@ export function createLightingRig() {
     }
 
     // Sweep moving heads in hypnotic mirrored choreography
-    movingHeads.forEach((head, i) => {
+    for (let i = 0; i < movingHeads.length; i++) {
+      const head = movingHeads[i];
+      if (!head.pivot.visible) continue;
       const side = i % 2 === 0 ? 1 : -1;
       const swayX = Math.sin(t * 0.5 + i * 0.9) * 0.45;
       const swayZ = Math.cos(t * 0.35 + i * 1.1) * 0.38 * side;
@@ -232,23 +248,26 @@ export function createLightingRig() {
       head.lensMat.color.copy(c);
       head.coneMat.color.copy(c);
       head.coneMat.opacity = (0.03 + pulse * 0.04) * mul;
-    });
+    }
 
     // Sweep overhead laser fan across the upper airspace
     laserGroup.rotation.x = 0.62 + Math.sin(t * 0.5) * 0.24;
     laserMat.color.copy(clockState.beatInBar % 2 === 0 ? state.palette.primary : state.palette.secondary);
     laserMat.opacity = isChill ? 0.07 : (0.10 + pulse * 0.18) * mul;
-    laserBeams.forEach((b, i) => {
+    for (let i = 0; i < laserBeams.length; i++) {
+      const b = laserBeams[i];
       b.mesh.rotation.z = b.baseSpread * (0.85 + Math.sin(t * 0.75 + i * 0.2) * 0.25);
-    });
+    }
 
     // Pulse floor uplights
-    uplights.forEach((u, i) => {
+    for (let i = 0; i < uplights.length; i++) {
+      const u = uplights[i];
+      if (!u.group.visible) continue;
       const c = i % 2 === 0 ? colB : state.palette.accent;
       u.mat.color.copy(c);
       u.podMat.color.copy(c);
       u.mat.opacity = (0.035 + pulse * 0.045) * mul;
-    });
+    }
   }
 
   return {

@@ -4,14 +4,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { createStageClock } from './clock.js?v=3';
-import { createCameraRig } from './cameraRig.js?v=3';
-import { createLightingRig } from './lightingRig.js?v=3';
-import { createStageCast } from './characters/raverKid.js?v=3';
-import { createBunkerVenue } from './venues/bunkerVenue.js?v=3';
-import { createTerraceVenue } from './venues/terraceVenue.js?v=3';
-import { createDebugOverlay } from './debugOverlay.js?v=3';
-import { createHUD } from './hud.js?v=3';
+import { createStageClock } from './clock.js?v=4';
+import { createCameraRig } from './cameraRig.js?v=4';
+import { createLightingRig } from './lightingRig.js?v=4';
+import { createStageCast } from './characters/raverKid.js?v=4';
+import { createBunkerVenue } from './venues/bunkerVenue.js?v=4';
+import { createTerraceVenue } from './venues/terraceVenue.js?v=4';
+import { createDebugOverlay } from './debugOverlay.js?v=4';
+import { createHUD } from './hud.js?v=4';
 
 // ============================================================================
 // 1. RENDERER, SCENE, CAMERA & BLOOM POST-PROCESSING
@@ -60,7 +60,8 @@ const lightingRig = createLightingRig();
 const stageCast = createStageCast();
 const debugOverlay = createDebugOverlay(cameraRig);
 
-// Pre-build both test venues so hot-swapping mid-flight is zero-hitch!
+// Pre-build both test venues and keep them mounted in the scene graph
+// (swapping flips .visible with zero teardown, zero allocations, and pre-compiled shaders!)
 const venues = [
   createBunkerVenue(),
   createTerraceVenue(),
@@ -68,10 +69,22 @@ const venues = [
 
 const venueHost = new THREE.Group();
 venueHost.name = 'ActiveVenueHost';
+for (const v of venues) {
+  v.root.visible = true;
+  venueHost.add(v.root);
+}
 scene.add(venueHost);
 scene.add(lightingRig.root);
 scene.add(stageCast.root);
 scene.add(debugOverlay.root);
+
+// Warm up lighting pool, cache clearance validation, and pre-compile ALL venue shaders once at boot!
+lightingRig.mountToVenue(venues[0].anchors, venues[0].palette);
+stageCast.mountToVenue(venues[0].anchors);
+for (const v of venues) {
+  debugOverlay.preValidateVenue(v, true);
+}
+renderer.compile(scene, camera);
 
 const appState = {
   venueIndex: 0,
@@ -95,17 +108,18 @@ function triggerSwapFlash() {
 }
 
 /**
- * Hot-swap the active club inside the shared soundstage box without
- * interrupting the camera flight path, beat clock, or dancing cast.
+ * Hot-swap the active club inside the shared soundstage box with zero allocations:
+ * flips .visible, repositions pooled lights/cast, and uses cached clearance data.
  */
 function mountVenue(index, withFlash = false) {
   appState.venueIndex = ((index % venues.length) + venues.length) % venues.length;
   appState.swapQueued = false;
 
-  const venue = getActiveVenue();
-  venueHost.clear();
-  venueHost.add(venue.root);
+  for (let i = 0; i < venues.length; i++) {
+    venues[i].root.visible = i === appState.venueIndex;
+  }
 
+  const venue = getActiveVenue();
   scene.background = venue.environment.background;
   scene.fog = venue.environment.fog;
 
@@ -130,7 +144,7 @@ function requestVenueSwap() {
 }
 
 function refreshRailsAndHud() {
-  // Rebuild X-Ray rail splines live so LANE/ZOOM trims visibly shift rails in 3D!
+  // Rebuild X-Ray rail splines live (only builds meshes if X-Ray is visible!)
   debugOverlay.syncToVenue(getActiveVenue());
   syncHud();
 }

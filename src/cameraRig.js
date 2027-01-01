@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toWorld } from './stageSpace.js?v=3';
+import { toWorld } from './stageSpace.js?v=4';
 
 /**
  * Helper: cubic smoothstep easing for phrase ramps.

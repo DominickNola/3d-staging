@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { resolveAnchors, STAGE_DIMENSIONS, vecToWorld } from '../stageSpace.js?v=3';
+import { resolveAnchors, STAGE_DIMENSIONS, vecToWorld } from '../stageSpace.js?v=4';
 
 /**
  * Venue 2: OPEN-AIR MIAMI TERRACE
