@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { vecToWorld } from './stageSpace.js?v=2';
+import { vecToWorld } from './stageSpace.js?v=3';
 
 /**
  * Swappable Beat-Reactive Lighting & FX Rig.

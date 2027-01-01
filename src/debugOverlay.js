@@ -5,7 +5,7 @@ import {
   toWorld,
   validateVenueClearance,
   vecToWorld,
-} from './stageSpace.js?v=2';
+} from './stageSpace.js?v=3';
 
 /**
  * Toggleable Tron-style X-Ray Debug Overlay.

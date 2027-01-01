@@ -33,10 +33,16 @@ export function createHUD(callbacks) {
     btnHideHud: document.getElementById('btn-hide-hud'),
     btnShowHud: document.getElementById('btn-show-hud'),
     camButtonsWrap: document.getElementById('cam-buttons'),
-    btnCamSpeed: document.getElementById('btn-cam-speed'),
-    camSpeedLabel: document.getElementById('cam-speed-label'),
+    btnLoopBars: document.getElementById('btn-loop-bars'),
+    loopBarsLabel: document.getElementById('loop-bars-label'),
     btnAutoCam: document.getElementById('btn-auto-cam'),
     btnCamCut: document.getElementById('btn-cam-cut'),
+    btnAim: document.getElementById('btn-aim'),
+    aimLabel: document.getElementById('aim-label'),
+    btnLane: document.getElementById('btn-lane'),
+    laneLabel: document.getElementById('lane-label'),
+    btnZoom: document.getElementById('btn-zoom'),
+    zoomLabel: document.getElementById('zoom-label'),
     btnCrew: document.getElementById('btn-crew'),
     btnLights: document.getElementById('btn-lights'),
     btnBpmDown: document.getElementById('btn-bpm-down'),
@@ -64,9 +70,12 @@ export function createHUD(callbacks) {
   el.btnSwapVenue.addEventListener('click', () => callbacks.onSwapVenue());
   el.btnSwapMode.addEventListener('click', () => callbacks.onToggleSwapMode());
   el.btnDebug.addEventListener('click', () => callbacks.onToggleDebug());
-  el.btnCamSpeed.addEventListener('click', () => callbacks.onCycleCamSpeed());
+  el.btnLoopBars.addEventListener('click', () => callbacks.onCycleLoopBars());
   el.btnAutoCam.addEventListener('click', () => callbacks.onToggleAutoCam());
   el.btnCamCut.addEventListener('click', () => callbacks.onToggleCamCut());
+  el.btnAim.addEventListener('click', () => callbacks.onCycleAim());
+  el.btnLane.addEventListener('click', () => callbacks.onCycleLane());
+  el.btnZoom.addEventListener('click', () => callbacks.onCycleZoom());
   el.btnCrew.addEventListener('click', () => callbacks.onToggleCrew());
   el.btnLights.addEventListener('click', () => callbacks.onCycleLights());
   el.btnBpmDown.addEventListener('click', () => callbacks.onChangeBpm(-2));
@@ -106,10 +115,22 @@ export function createHUD(callbacks) {
       btn.classList.toggle('active', id === state.activePreset.id);
     }
 
-    // Camera motion speed (100% / 75% / 50% / 25%) — independent of master BPM
-    const speedPct = Math.round((state.camSpeed ?? 1) * 100);
-    el.camSpeedLabel.textContent = speedPct === 100 ? 'CAM: 100%' : `SLOW: ${speedPct}%`;
-    el.btnCamSpeed.classList.toggle('active-gold', speedPct < 100);
+    // Beat-centric Loop Bars pill (8B -> 16B -> 32B -> 4B)
+    el.loopBarsLabel.textContent = `LOOP: ${state.loopBars}B`;
+    el.btnLoopBars.classList.toggle('active-gold', state.loopBars !== 8);
+
+    // Director Focus (AIM: AUTO / RAVER / BOOTH)
+    el.aimLabel.textContent = `AIM: ${state.aimMode}`;
+    el.btnAim.classList.toggle('active', state.aimMode !== 'AUTO');
+
+    // Elevation Trim (LANE: AUTO / LOW / HIGH)
+    el.laneLabel.textContent = `LANE: ${state.laneMode}`;
+    el.btnLane.classList.toggle('active-magenta', state.laneMode === 'HIGH');
+    el.btnLane.classList.toggle('active', state.laneMode === 'LOW');
+
+    // Distance Trim (ZOOM: MED / TIGHT / WIDE)
+    el.zoomLabel.textContent = `ZOOM: ${state.zoomMode}`;
+    el.btnZoom.classList.toggle('active-gold', state.zoomMode !== 'MED');
 
     // Auto-cycle & Smooth/Cut
     el.btnAutoCam.classList.toggle('active-magenta', state.autoCycle);
@@ -159,12 +180,10 @@ export function createHUD(callbacks) {
 
     if (debugVisible) {
       const p = camReport.normalizedPos;
-      const spd = Math.round((camReport.speedScale ?? 1) * 100);
       el.telemetryText.textContent =
-        `CAM: ${camReport.preset.id} [${camReport.preset.laneTag}]  ·  ` +
-        `SPD ${spd}%  ·  ` +
-        `NORM (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})  ·  ` +
-        `PHRASE ${Math.round(camReport.phraseT * 100)}%`;
+        `CAM: ${camReport.preset.id} · LOOP ${camReport.loopBars}B · ` +
+        `AIM ${camReport.aimMode} · LANE ${camReport.laneMode} · ${camReport.zoomMode} · ` +
+        `NORM (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`;
     }
   }
 

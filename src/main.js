@@ -4,14 +4,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { createStageClock } from './clock.js?v=2';
-import { createCameraRig } from './cameraRig.js?v=2';
-import { createLightingRig } from './lightingRig.js?v=2';
-import { createStageCast } from './characters/raverKid.js?v=2';
-import { createBunkerVenue } from './venues/bunkerVenue.js?v=2';
-import { createTerraceVenue } from './venues/terraceVenue.js?v=2';
-import { createDebugOverlay } from './debugOverlay.js?v=2';
-import { createHUD } from './hud.js?v=2';
+import { createStageClock } from './clock.js?v=3';
+import { createCameraRig } from './cameraRig.js?v=3';
+import { createLightingRig } from './lightingRig.js?v=3';
+import { createStageCast } from './characters/raverKid.js?v=3';
+import { createBunkerVenue } from './venues/bunkerVenue.js?v=3';
+import { createTerraceVenue } from './venues/terraceVenue.js?v=3';
+import { createDebugOverlay } from './debugOverlay.js?v=3';
+import { createHUD } from './hud.js?v=3';
 
 // ============================================================================
 // 1. RENDERER, SCENE, CAMERA & BLOOM POST-PROCESSING
@@ -129,6 +129,12 @@ function requestVenueSwap() {
   }
 }
 
+function refreshRailsAndHud() {
+  // Rebuild X-Ray rail splines live so LANE/ZOOM trims visibly shift rails in 3D!
+  debugOverlay.syncToVenue(getActiveVenue());
+  syncHud();
+}
+
 // ============================================================================
 // 3. TOUCH-FIRST VJ HUD & KEYBOARD SHORTCUTS
 // ============================================================================
@@ -147,8 +153,8 @@ const hud = createHUD({
     cameraRig.setPresetByIndex(idx);
     syncHud();
   },
-  onCycleCamSpeed: () => {
-    cameraRig.cycleSpeed();
+  onCycleLoopBars: () => {
+    cameraRig.cycleLoopBars();
     syncHud();
   },
   onToggleAutoCam: () => {
@@ -158,6 +164,18 @@ const hud = createHUD({
   onToggleCamCut: () => {
     cameraRig.state.cutMode = !cameraRig.state.cutMode;
     syncHud();
+  },
+  onCycleAim: () => {
+    cameraRig.cycleAimMode();
+    refreshRailsAndHud();
+  },
+  onCycleLane: () => {
+    cameraRig.cycleLaneMode();
+    refreshRailsAndHud();
+  },
+  onCycleZoom: () => {
+    cameraRig.cycleZoomMode();
+    refreshRailsAndHud();
   },
   onToggleCrew: () => {
     stageCast.toggleCrewMode();
@@ -193,7 +211,10 @@ function syncHud() {
     swapMode: appState.swapMode,
     swapQueued: appState.swapQueued,
     activePreset: cameraRig.getActivePreset(),
-    camSpeed: cameraRig.state.speedScale,
+    loopBars: cameraRig.state.loopBars,
+    aimMode: cameraRig.state.aimMode,
+    laneMode: cameraRig.state.laneMode,
+    zoomMode: cameraRig.state.zoomMode,
     autoCycle: cameraRig.state.autoCycle,
     cutMode: cameraRig.state.cutMode,
     crewMode: stageCast.state.crewMode,
@@ -223,9 +244,18 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'c') {
     cameraRig.cycleNext();
     syncHud();
-  } else if (k === 's') {
-    cameraRig.cycleSpeed();
+  } else if (k === 'l') {
+    cameraRig.cycleLoopBars();
     syncHud();
+  } else if (k === 'f') {
+    cameraRig.cycleAimMode();
+    refreshRailsAndHud();
+  } else if (k === 'e') {
+    cameraRig.cycleLaneMode();
+    refreshRailsAndHud();
+  } else if (k === 'z') {
+    cameraRig.cycleZoomMode();
+    refreshRailsAndHud();
   } else if (k === 'a') {
     cameraRig.state.autoCycle = !cameraRig.state.autoCycle;
     syncHud();
@@ -268,13 +298,25 @@ window.StagingAPI = {
     cameraRig.setPresetById(id, true);
     syncHud();
   },
-  cycleCamSpeed: () => {
-    cameraRig.cycleSpeed();
+  cycleLoopBars: () => {
+    cameraRig.cycleLoopBars();
     syncHud();
   },
-  setCamSpeed: (scale) => {
-    cameraRig.setSpeed(scale);
+  setLoopBars: (bars) => {
+    cameraRig.setLoopBars(bars);
     syncHud();
+  },
+  setAim: (mode) => {
+    cameraRig.setAimMode(mode);
+    refreshRailsAndHud();
+  },
+  setLane: (mode) => {
+    cameraRig.setLaneMode(mode);
+    refreshRailsAndHud();
+  },
+  setZoom: (mode) => {
+    cameraRig.setZoomMode(mode);
+    refreshRailsAndHud();
   },
   setDebug: (v) => {
     debugOverlay.setVisible(v);
@@ -291,7 +333,10 @@ window.StagingAPI = {
   getStatus: () => ({
     venue: getActiveVenue().id,
     camera: cameraRig.getActivePreset().id,
-    camSpeed: cameraRig.state.speedScale,
+    loopBars: cameraRig.state.loopBars,
+    aimMode: cameraRig.state.aimMode,
+    laneMode: cameraRig.state.laneMode,
+    zoomMode: cameraRig.state.zoomMode,
     swapMode: appState.swapMode,
     swapQueued: appState.swapQueued,
     debugVisible: debugOverlay.isVisible(),

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { vecToWorld } from '../stageSpace.js?v=2';
+import { vecToWorld } from '../stageSpace.js?v=3';
 
 /**
  * Colorway presets for our 3D Raver Kid cast.

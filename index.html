@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>3D Staging — Soundstage Engine</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2305070c'/><polygon points='16,4 28,16 16,28 4,16' fill='%2300e5ff'/></svg>" />
-    <link rel="stylesheet" href="styles.css?v=2" />
+    <link rel="stylesheet" href="styles.css?v=3" />
     <script type="importmap">
       {
         "imports": {
@@ -71,7 +71,7 @@
 
       <!-- BOTTOM VJ CONTROL DOCK -->
       <footer id="bottom-dock">
-        <!-- ROW 1: HERO VENUE SWAP + 5 PHRASE-LOCKED CAMERAS -->
+        <!-- ROW 1: HERO VENUE SWAP + 5 PHRASE-LOCKED CAMERAS + LOOP BARS -->
         <div class="dock-row primary-row">
           <div class="swap-cluster">
             <button id="btn-swap-venue" class="hero-swap-btn" type="button" title="Hot-Swap Club Mid-Flight (V)">
@@ -85,10 +85,10 @@
 
           <div class="cam-cluster">
             <div id="cam-buttons" class="cam-buttons"></div>
-            <button id="btn-cam-speed" class="pill-btn" type="button" title="Cycle Camera Motion Speed: 100% → 75% → 50% → 25% (S)">
-              <span class="key-hint">S</span><span id="cam-speed-label">CAM: 100%</span>
+            <button id="btn-loop-bars" class="pill-btn" type="button" title="Cycle Bar-Locked Cam Loop Duration: 8B → 16B → 32B → 4B (L)">
+              <span class="key-hint">L</span><span id="loop-bars-label">LOOP: 8B</span>
             </button>
-            <button id="btn-auto-cam" class="pill-btn" type="button" title="Auto-Cycle Cameras Every 8 Bars (A)">
+            <button id="btn-auto-cam" class="pill-btn" type="button" title="Auto-Cycle Cameras Every Loop (A)">
               AUTO: OFF
             </button>
             <button id="btn-cam-cut" class="pill-btn" type="button" title="Smooth Glide vs Instant Cut">
@@ -97,9 +97,18 @@
           </div>
         </div>
 
-        <!-- ROW 2: CAST, LIGHTS, BPM CLOCK -->
+        <!-- ROW 2: DIRECTOR CAM TRIMS (AIM / LANE / ZOOM) + CAST / LIGHTS + BPM CLOCK -->
         <div class="dock-row secondary-row">
           <div class="util-group">
+            <button id="btn-aim" class="pill-btn" type="button" title="Director Focus: AUTO / RAVER / BOOTH (F)">
+              <span class="key-hint">F</span><span id="aim-label">AIM: AUTO</span>
+            </button>
+            <button id="btn-lane" class="pill-btn" type="button" title="Elevation Trim: AUTO / LOW / HIGH Lane (E)">
+              <span class="key-hint">E</span><span id="lane-label">LANE: AUTO</span>
+            </button>
+            <button id="btn-zoom" class="pill-btn" type="button" title="Distance Trim: MED / TIGHT / WIDE (Z)">
+              <span class="key-hint">Z</span><span id="zoom-label">ZOOM: MED</span>
+            </button>
             <button id="btn-crew" class="pill-btn" type="button" title="Toggle Solo JNCO Raver Kid vs 3-Raver Crew">
               CAST: HERO JNCO
             </button>
@@ -123,6 +132,6 @@
       </footer>
     </div>
 
-    <script type="module" src="src/main.js?v=2"></script>
+    <script type="module" src="src/main.js?v=3"></script>
   </body>
 </html>
