@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { resolveAnchors, STAGE_DIMENSIONS, toWorld, vecToWorld } from '../stageSpace.js';
+import { resolveAnchors, STAGE_DIMENSIONS, toWorld, vecToWorld } from '../stageSpace.js?v=2';
 
 /**
  * Venue 1: DARK CONCRETE BUNKER

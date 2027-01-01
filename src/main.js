@@ -4,14 +4,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { createStageClock } from './clock.js';
-import { createCameraRig } from './cameraRig.js';
-import { createLightingRig } from './lightingRig.js';
-import { createStageCast } from './characters/raverKid.js';
-import { createBunkerVenue } from './venues/bunkerVenue.js';
-import { createTerraceVenue } from './venues/terraceVenue.js';
-import { createDebugOverlay } from './debugOverlay.js';
-import { createHUD } from './hud.js';
+import { createStageClock } from './clock.js?v=2';
+import { createCameraRig } from './cameraRig.js?v=2';
+import { createLightingRig } from './lightingRig.js?v=2';
+import { createStageCast } from './characters/raverKid.js?v=2';
+import { createBunkerVenue } from './venues/bunkerVenue.js?v=2';
+import { createTerraceVenue } from './venues/terraceVenue.js?v=2';
+import { createDebugOverlay } from './debugOverlay.js?v=2';
+import { createHUD } from './hud.js?v=2';
 
 // ============================================================================
 // 1. RENDERER, SCENE, CAMERA & BLOOM POST-PROCESSING

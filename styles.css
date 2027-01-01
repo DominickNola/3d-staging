@@ -335,6 +335,11 @@ body {
   transform: scale(0.96);
 }
 
+.pill-btn > span,
+.hero-swap-btn > span {
+  pointer-events: none;
+}
+
 .pill-btn.active {
   background: rgba(0, 229, 255, 0.22);
   border-color: var(--cyan);
