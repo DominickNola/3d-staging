@@ -14,6 +14,7 @@ export function createLightingRig() {
 
   const state = {
     intensityMode: 'HIGH', // 'HIGH' | 'CHILL' | 'STROBE'
+    isDaytime: false,
     palette: {
       primary: new THREE.Color(0x00e5ff),
       secondary: new THREE.Color(0xff2ec7),
@@ -152,7 +153,9 @@ export function createLightingRig() {
    * Reposition pooled lighting fixtures onto a venue's RIG_SOCKETS & palette.
    * Performs zero geometry/material allocations once the pool is warmed up!
    */
-  function mountToVenue(anchors, venuePalette) {
+  function mountToVenue(anchors, venuePalette, isDaytime = false) {
+    state.isDaytime = Boolean(isDaytime);
+
     if (venuePalette) {
       if (venuePalette.primary !== undefined) state.palette.primary.set(venuePalette.primary);
       if (venuePalette.secondary !== undefined) state.palette.secondary.set(venuePalette.secondary);
@@ -165,6 +168,11 @@ export function createLightingRig() {
     heroKeyLight.target.position.set(tmpFloorWorld.x, 1.1, tmpFloorWorld.z);
     heroRimLight.target.position.set(tmpFloorWorld.x, 1.3, tmpFloorWorld.z);
     boothSpot.position.set(tmpBoothWorld.x, 3.2, tmpBoothWorld.z + 0.8);
+
+    // Hide dark-club sky trusses, beams, and floor uplights in bright daytime clubs!
+    headGroup.visible = !state.isDaytime;
+    uplightGroup.visible = !state.isDaytime;
+    laserGroup.visible = !state.isDaytime;
 
     // Reposition pooled moving heads onto RIG_SOCKETS.trussHeads
     const headSockets = anchors.RIG_SOCKETS.trussHeads || [];
@@ -219,6 +227,25 @@ export function createLightingRig() {
     const swapBar = clockState.totalBars % 2 === 1;
     const colA = swapBar ? state.palette.secondary : state.palette.primary;
     const colB = swapBar ? state.palette.primary : state.palette.secondary;
+
+    if (state.isDaytime) {
+      // Crisp sunlit fill on the hero dancer & DJ without blowing out white beach sand!
+      heroKeyLight.color.setHex(0xfff4dc);
+      heroKeyLight.intensity = 24 + pulse * 6;
+      heroRimLight.color.copy(colA).lerp(tmpWhite, 0.55);
+      heroRimLight.intensity = 18 + pulse * 8;
+      boothSpot.color.setHex(0xfff0d0);
+      boothSpot.intensity = 8 + pulse * 4;
+      strobeLight.intensity = isStrobe && ((t * 4) % 1) < 0.22 ? 22 : 0;
+      laserGroup.visible = false;
+      headGroup.visible = false;
+      uplightGroup.visible = false;
+      return;
+    }
+
+    headGroup.visible = true;
+    uplightGroup.visible = true;
+    laserGroup.visible = true;
 
     heroKeyLight.color.copy(colA).lerp(tmpWhite, 0.45);
     heroKeyLight.intensity = (75 + pulse * 30) * (isChill ? 0.75 : 1.0);
