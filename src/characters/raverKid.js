@@ -17,6 +17,24 @@ function smoothBeatKick(beatPhase) {
   return Math.pow(1 - d, 2.5);
 }
 
+let cachedSoftShadowTex = null;
+function getSoftShadowTexture() {
+  if (cachedSoftShadowTex) return cachedSoftShadowTex;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.5, 'rgba(0, 0, 0, 0.32)');
+  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  cachedSoftShadowTex = new THREE.CanvasTexture(canvas);
+  return cachedSoftShadowTex;
+}
+
 /**
  * Colorway presets for our 3D Raver Kid cast.
  * Hero defaults to the signature Miami Night Out JNCO indigo + cyan + gold palette.
@@ -166,19 +184,19 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
     metalness: 0.9,
   });
 
-  // Subtle glowing ground contact halo under the dancer
-  const floorHalo = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.56, 32),
+  // Soft natural ground contact shadow under the dancer (no video-game selection ring!)
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.25, 1.25),
     new THREE.MeshBasicMaterial({
-      color: style.stitch,
+      map: getSoftShadowTexture(),
       transparent: true,
-      opacity: 0.35,
-      side: THREE.DoubleSide,
+      opacity: 0.42,
+      depthWrite: false,
     })
   );
-  floorHalo.rotation.x = -Math.PI / 2;
-  floorHalo.position.y = 0.018;
-  root.add(floorHalo);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.022;
+  root.add(contactShadow);
 
   // =========================================================================
   // PELVIS / HIPS (y ≈ 0.90m — master bounce & groove root)
@@ -908,11 +926,11 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
     rightArm.shoulder.rotation.set(sm('rShX', rShX), sm('rShY', rShY), sm('rShZ', rShZ));
     rightArm.elbow.rotation.x = sm('rElX', rElX);
 
-    // Ground halo tracks right beneath his feet and tightens subtly when airborne on hops!
-    floorHalo.position.set(px, 0.018, pz);
-    const airScale = Math.max(0.72, 1.0 - Math.max(0, py - 0.90) * 1.4);
-    floorHalo.scale.setScalar(airScale);
-    floorHalo.material.opacity = (0.22 + kick * 0.36) * airScale;
+    // Soft natural contact shadow tracks right beneath his feet and softens slightly on airborne hops
+    contactShadow.position.set(px, 0.022, pz);
+    const airScale = Math.max(0.72, 1.0 - Math.max(0, py - 0.88) * 1.5);
+    contactShadow.scale.setScalar(airScale);
+    contactShadow.material.opacity = 0.44 * airScale;
     stitchMat.emissiveIntensity = 1.15 + kick * 0.85;
   }
 
