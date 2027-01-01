@@ -180,9 +180,13 @@ export const CAMERA_PRESETS = [
   },
 ];
 
+export const CAMERA_SPEED_STEPS = Object.freeze([1.0, 0.75, 0.5, 0.25]);
+
 export function createCameraRig(camera) {
   const state = {
     presetIndex: 3,       // Start on CROWD_GLIDE so the JNCO Raver Kid pops immediately!
+    speedIndex: 0,        // Index into CAMERA_SPEED_STEPS (100%, 75%, 50%, 25%)
+    speedScale: 1.0,
     autoCycle: false,
     cutMode: false,       // false = smooth glide on preset switch, true = hard DJ cut
     fovKickEnabled: true,
@@ -196,6 +200,10 @@ export function createCameraRig(camera) {
   let currentRoll = 0;
   let initialized = false;
   let currentNormalizedPos = new THREE.Vector3();
+
+  // Continuous camera beat accumulator so changing cam speed mid-flight never jumps!
+  let camBeats = 0;
+  let prevClockBeats = null;
 
   function getActivePreset() {
     return CAMERA_PRESETS[state.presetIndex];
@@ -220,21 +228,55 @@ export function createCameraRig(camera) {
     return setPresetByIndex(state.presetIndex + 1, instant);
   }
 
+  function cycleSpeed() {
+    state.speedIndex = (state.speedIndex + 1) % CAMERA_SPEED_STEPS.length;
+    state.speedScale = CAMERA_SPEED_STEPS[state.speedIndex];
+    return state.speedScale;
+  }
+
+  function setSpeed(scale) {
+    const idx = CAMERA_SPEED_STEPS.indexOf(scale);
+    if (idx >= 0) {
+      state.speedIndex = idx;
+      state.speedScale = CAMERA_SPEED_STEPS[idx];
+    } else if (typeof scale === 'number' && scale > 0 && scale <= 2) {
+      state.speedScale = scale;
+    }
+    return state.speedScale;
+  }
+
+  function resetPhase() {
+    camBeats = 0;
+    prevClockBeats = 0;
+  }
+
   function update(clockState, anchors, dt) {
     if (state.autoCycle && clockState.phrase4Changed && clockState.phrase4Index > 0) {
       setPresetByIndex(state.presetIndex + 1, state.cutMode);
     }
 
+    if (prevClockBeats === null) {
+      camBeats = clockState.totalBeats;
+    } else {
+      const deltaBeats = clockState.totalBeats - prevClockBeats;
+      if (deltaBeats >= 0 && deltaBeats < 4) {
+        camBeats += deltaBeats * state.speedScale;
+      }
+    }
+    prevClockBeats = clockState.totalBeats;
+
     const preset = getActivePreset();
-    const phraseT = preset.bars === 8 ? clockState.phrase8Phase : clockState.phrase4Phase;
+    const phraseLenBeats = preset.bars * 4;
+    const phraseT = (((camBeats % phraseLenBeats) + phraseLenBeats) % phraseLenBeats) / phraseLenBeats;
     const sample = preset.evaluate(phraseT, anchors);
 
     currentNormalizedPos.set(sample.pos[0], sample.pos[1], sample.pos[2]);
     toWorld(sample.pos[0], sample.pos[1], sample.pos[2], targetPos);
     toWorld(sample.lookAt[0], sample.lookAt[1], sample.lookAt[2], targetLook);
 
-    // Subtle beat-reactive handheld micro-bounce in world meters
-    const beatBump = clockState.beatPulse * 0.055;
+    // Subtle beat-reactive handheld micro-bounce (softened in slow-cam mode for silky glide)
+    const bounceScale = 0.35 + 0.65 * state.speedScale;
+    const beatBump = clockState.beatPulse * 0.055 * bounceScale;
     targetPos.y += beatBump;
 
     if (!initialized) {
@@ -258,7 +300,7 @@ export function createCameraRig(camera) {
 
     // Subtle FOV punch on Beat 1 / kick
     const kickFov = state.fovKickEnabled
-      ? (clockState.downbeatPulse * 2.4 + clockState.beatPulse * 0.8)
+      ? (clockState.downbeatPulse * 2.4 + clockState.beatPulse * 0.8) * bounceScale
       : 0;
     const desiredFov = preset.baseFov + kickFov;
     if (Math.abs(camera.fov - desiredFov) > 0.02) {
@@ -272,6 +314,7 @@ export function createCameraRig(camera) {
       worldPos: currentPos,
       worldLook: currentLook,
       phraseT,
+      speedScale: state.speedScale,
     };
   }
 
@@ -292,10 +335,14 @@ export function createCameraRig(camera) {
   return {
     state,
     presets: CAMERA_PRESETS,
+    speedSteps: CAMERA_SPEED_STEPS,
     getActivePreset,
     setPresetByIndex,
     setPresetById,
     cycleNext,
+    cycleSpeed,
+    setSpeed,
+    resetPhase,
     update,
     samplePresetRail,
   };

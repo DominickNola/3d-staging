@@ -33,6 +33,8 @@ export function createHUD(callbacks) {
     btnHideHud: document.getElementById('btn-hide-hud'),
     btnShowHud: document.getElementById('btn-show-hud'),
     camButtonsWrap: document.getElementById('cam-buttons'),
+    btnCamSpeed: document.getElementById('btn-cam-speed'),
+    camSpeedLabel: document.getElementById('cam-speed-label'),
     btnAutoCam: document.getElementById('btn-auto-cam'),
     btnCamCut: document.getElementById('btn-cam-cut'),
     btnCrew: document.getElementById('btn-crew'),
@@ -62,6 +64,7 @@ export function createHUD(callbacks) {
   el.btnSwapVenue.addEventListener('click', () => callbacks.onSwapVenue());
   el.btnSwapMode.addEventListener('click', () => callbacks.onToggleSwapMode());
   el.btnDebug.addEventListener('click', () => callbacks.onToggleDebug());
+  el.btnCamSpeed.addEventListener('click', () => callbacks.onCycleCamSpeed());
   el.btnAutoCam.addEventListener('click', () => callbacks.onToggleAutoCam());
   el.btnCamCut.addEventListener('click', () => callbacks.onToggleCamCut());
   el.btnCrew.addEventListener('click', () => callbacks.onToggleCrew());
@@ -102,6 +105,11 @@ export function createHUD(callbacks) {
     for (const [id, btn] of camBtnMap.entries()) {
       btn.classList.toggle('active', id === state.activePreset.id);
     }
+
+    // Camera motion speed (100% / 75% / 50% / 25%) — independent of master BPM
+    const speedPct = Math.round((state.camSpeed ?? 1) * 100);
+    el.camSpeedLabel.textContent = speedPct === 100 ? 'CAM: 100%' : `SLOW: ${speedPct}%`;
+    el.btnCamSpeed.classList.toggle('active-gold', speedPct < 100);
 
     // Auto-cycle & Smooth/Cut
     el.btnAutoCam.classList.toggle('active-magenta', state.autoCycle);
@@ -151,8 +159,10 @@ export function createHUD(callbacks) {
 
     if (debugVisible) {
       const p = camReport.normalizedPos;
+      const spd = Math.round((camReport.speedScale ?? 1) * 100);
       el.telemetryText.textContent =
         `CAM: ${camReport.preset.id} [${camReport.preset.laneTag}]  ·  ` +
+        `SPD ${spd}%  ·  ` +
         `NORM (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})  ·  ` +
         `PHRASE ${Math.round(camReport.phraseT * 100)}%`;
     }

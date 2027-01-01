@@ -22,6 +22,7 @@ A zero-build, iPad & Mac-ready **Three.js 3D soundstage** where the **Venue**, *
 | Hot-Swap Venue (Bunker ↔ Terrace) | **SWAP CLUB** | `V` |
 | Swap Timing (Instant ↔ Beat 1) | **SWAP: INSTANT / BEAT 1** | `Q` |
 | Select Camera Presets 1–5 | **BOOTH / ORBIT / SWOOP / CROWD / DROP** | `1`–`5` |
+| Slow Cam Mode (100% → 75% → 50% → 25%) | **CAM: 100% / SLOW: 75% / 50% / 25%** | `S` |
 | Cycle Next Camera | — | `C` |
 | Auto-Cycle Every 4 Bars | **AUTO: ON/OFF** | `A` |
 | Toggle X-Ray Clearance & Rails | **X-RAY** | `D` |

@@ -147,6 +147,10 @@ const hud = createHUD({
     cameraRig.setPresetByIndex(idx);
     syncHud();
   },
+  onCycleCamSpeed: () => {
+    cameraRig.cycleSpeed();
+    syncHud();
+  },
   onToggleAutoCam: () => {
     cameraRig.state.autoCycle = !cameraRig.state.autoCycle;
     syncHud();
@@ -173,6 +177,7 @@ const hud = createHUD({
   },
   onSnapBeatOne: () => {
     clock.snapToBeatOne();
+    cameraRig.resetPhase();
     if (appState.swapQueued) {
       mountVenue(appState.venueIndex + 1, true);
     } else {
@@ -188,6 +193,7 @@ function syncHud() {
     swapMode: appState.swapMode,
     swapQueued: appState.swapQueued,
     activePreset: cameraRig.getActivePreset(),
+    camSpeed: cameraRig.state.speedScale,
     autoCycle: cameraRig.state.autoCycle,
     cutMode: cameraRig.state.cutMode,
     crewMode: stageCast.state.crewMode,
@@ -217,6 +223,9 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'c') {
     cameraRig.cycleNext();
     syncHud();
+  } else if (k === 's') {
+    cameraRig.cycleSpeed();
+    syncHud();
   } else if (k === 'a') {
     cameraRig.state.autoCycle = !cameraRig.state.autoCycle;
     syncHud();
@@ -225,6 +234,7 @@ window.addEventListener('keydown', (e) => {
   } else if (k === ' ') {
     e.preventDefault();
     clock.snapToBeatOne();
+    cameraRig.resetPhase();
     if (appState.swapQueued) mountVenue(appState.venueIndex + 1, true);
   } else if (k >= '1' && k <= '5') {
     cameraRig.setPresetByIndex(Number(k) - 1);
@@ -258,6 +268,14 @@ window.StagingAPI = {
     cameraRig.setPresetById(id, true);
     syncHud();
   },
+  cycleCamSpeed: () => {
+    cameraRig.cycleSpeed();
+    syncHud();
+  },
+  setCamSpeed: (scale) => {
+    cameraRig.setSpeed(scale);
+    syncHud();
+  },
   setDebug: (v) => {
     debugOverlay.setVisible(v);
     syncHud();
@@ -273,6 +291,7 @@ window.StagingAPI = {
   getStatus: () => ({
     venue: getActiveVenue().id,
     camera: cameraRig.getActivePreset().id,
+    camSpeed: cameraRig.state.speedScale,
     swapMode: appState.swapMode,
     swapQueued: appState.swapQueued,
     debugVisible: debugOverlay.isVisible(),
