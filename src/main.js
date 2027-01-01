@@ -1,0 +1,324 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { createStageClock } from './clock.js';
+import { createCameraRig } from './cameraRig.js';
+import { createLightingRig } from './lightingRig.js';
+import { createStageCast } from './characters/raverKid.js';
+import { createBunkerVenue } from './venues/bunkerVenue.js';
+import { createTerraceVenue } from './venues/terraceVenue.js';
+import { createDebugOverlay } from './debugOverlay.js';
+import { createHUD } from './hud.js';
+
+// ============================================================================
+// 1. RENDERER, SCENE, CAMERA & BLOOM POST-PROCESSING
+// ============================================================================
+const canvasHost = document.getElementById('stage-canvas-host');
+const swapFlashEl = document.getElementById('swap-flash');
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+canvasHost.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.15, 220);
+
+// Bloom pipeline (graceful fallback if WebGL context cannot create half-float composer)
+let composer = null;
+let bloomPass = null;
+try {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.42,  // subtle neon glow without blowing out denim or cap details
+    0.55,
+    0.68
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch (err) {
+  console.warn('Bloom composer fallback to direct WebGL renderer:', err);
+  composer = null;
+}
+
+// ============================================================================
+// 2. DECOUPLED 4-LAYER SOUNDSTAGE MODULES
+// ============================================================================
+const clock = createStageClock(124);
+const cameraRig = createCameraRig(camera);
+const lightingRig = createLightingRig();
+const stageCast = createStageCast();
+const debugOverlay = createDebugOverlay(cameraRig);
+
+// Pre-build both test venues so hot-swapping mid-flight is zero-hitch!
+const venues = [
+  createBunkerVenue(),
+  createTerraceVenue(),
+];
+
+const venueHost = new THREE.Group();
+venueHost.name = 'ActiveVenueHost';
+scene.add(venueHost);
+scene.add(lightingRig.root);
+scene.add(stageCast.root);
+scene.add(debugOverlay.root);
+
+const appState = {
+  venueIndex: 0,
+  swapMode: 'INSTANT', // 'INSTANT' | 'BEAT_1'
+  swapQueued: false,
+};
+
+function getActiveVenue() {
+  return venues[appState.venueIndex];
+}
+
+function getNextVenue() {
+  return venues[(appState.venueIndex + 1) % venues.length];
+}
+
+function triggerSwapFlash() {
+  swapFlashEl.classList.remove('flash');
+  // Force reflow so rapid swaps re-trigger cleanly
+  void swapFlashEl.offsetWidth;
+  swapFlashEl.classList.add('flash');
+}
+
+/**
+ * Hot-swap the active club inside the shared soundstage box without
+ * interrupting the camera flight path, beat clock, or dancing cast.
+ */
+function mountVenue(index, withFlash = false) {
+  appState.venueIndex = ((index % venues.length) + venues.length) % venues.length;
+  appState.swapQueued = false;
+
+  const venue = getActiveVenue();
+  venueHost.clear();
+  venueHost.add(venue.root);
+
+  scene.background = venue.environment.background;
+  scene.fog = venue.environment.fog;
+
+  // Remount independent layers onto the new venue's normalized anchors & sockets
+  lightingRig.mountToVenue(venue.anchors, venue.palette);
+  stageCast.mountToVenue(venue.anchors);
+  debugOverlay.syncToVenue(venue);
+
+  if (withFlash) {
+    triggerSwapFlash();
+  }
+  syncHud();
+}
+
+function requestVenueSwap() {
+  if (appState.swapMode === 'BEAT_1') {
+    appState.swapQueued = !appState.swapQueued;
+    syncHud();
+  } else {
+    mountVenue(appState.venueIndex + 1, true);
+  }
+}
+
+// ============================================================================
+// 3. TOUCH-FIRST VJ HUD & KEYBOARD SHORTCUTS
+// ============================================================================
+const hud = createHUD({
+  presets: cameraRig.presets,
+  onSwapVenue: () => requestVenueSwap(),
+  onToggleSwapMode: () => {
+    appState.swapMode = appState.swapMode === 'INSTANT' ? 'BEAT_1' : 'INSTANT';
+    if (appState.swapMode === 'INSTANT' && appState.swapQueued) {
+      mountVenue(appState.venueIndex + 1, true);
+      return;
+    }
+    syncHud();
+  },
+  onSelectCamera: (idx) => {
+    cameraRig.setPresetByIndex(idx);
+    syncHud();
+  },
+  onToggleAutoCam: () => {
+    cameraRig.state.autoCycle = !cameraRig.state.autoCycle;
+    syncHud();
+  },
+  onToggleCamCut: () => {
+    cameraRig.state.cutMode = !cameraRig.state.cutMode;
+    syncHud();
+  },
+  onToggleCrew: () => {
+    stageCast.toggleCrewMode();
+    syncHud();
+  },
+  onCycleLights: () => {
+    lightingRig.cycleIntensity();
+    syncHud();
+  },
+  onToggleDebug: () => {
+    debugOverlay.toggle();
+    syncHud();
+  },
+  onChangeBpm: (delta) => {
+    clock.changeBPM(delta);
+    syncHud();
+  },
+  onSnapBeatOne: () => {
+    clock.snapToBeatOne();
+    if (appState.swapQueued) {
+      mountVenue(appState.venueIndex + 1, true);
+    } else {
+      syncHud();
+    }
+  },
+});
+
+function syncHud() {
+  hud.syncStaticState({
+    venue: getActiveVenue(),
+    nextVenue: getNextVenue(),
+    swapMode: appState.swapMode,
+    swapQueued: appState.swapQueued,
+    activePreset: cameraRig.getActivePreset(),
+    autoCycle: cameraRig.state.autoCycle,
+    cutMode: cameraRig.state.cutMode,
+    crewMode: stageCast.state.crewMode,
+    lightsMode: lightingRig.state.intensityMode,
+    debugVisible: debugOverlay.isVisible(),
+    clips: debugOverlay.getClips(),
+    bpm: clock.state.bpm,
+  });
+}
+
+// Mount initial venue (Concrete Bunker)
+mountVenue(0, false);
+
+// Keyboard hotkeys for desktop / iPad keyboard users
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const k = e.key.toLowerCase();
+
+  if (k === 'v') {
+    requestVenueSwap();
+  } else if (k === 'q') {
+    appState.swapMode = appState.swapMode === 'INSTANT' ? 'BEAT_1' : 'INSTANT';
+    syncHud();
+  } else if (k === 'd') {
+    debugOverlay.toggle();
+    syncHud();
+  } else if (k === 'c') {
+    cameraRig.cycleNext();
+    syncHud();
+  } else if (k === 'a') {
+    cameraRig.state.autoCycle = !cameraRig.state.autoCycle;
+    syncHud();
+  } else if (k === 'h') {
+    hud.toggleHidden();
+  } else if (k === ' ') {
+    e.preventDefault();
+    clock.snapToBeatOne();
+    if (appState.swapQueued) mountVenue(appState.venueIndex + 1, true);
+  } else if (k >= '1' && k <= '5') {
+    cameraRig.setPresetByIndex(Number(k) - 1);
+    syncHud();
+  }
+});
+
+// Responsive resize for iPad rotation & desktop window resize
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  if (composer) {
+    composer.setSize(w, h);
+  }
+  if (bloomPass) {
+    bloomPass.resolution.set(w, h);
+  }
+});
+
+// Expose clean debug / external automation hook
+window.StagingAPI = {
+  swapVenue: () => requestVenueSwap(),
+  setVenue: (id) => {
+    const idx = venues.findIndex((v) => v.id === id);
+    if (idx >= 0) mountVenue(idx, true);
+  },
+  setCamera: (id) => {
+    cameraRig.setPresetById(id, true);
+    syncHud();
+  },
+  setDebug: (v) => {
+    debugOverlay.setVisible(v);
+    syncHud();
+  },
+  setCrewMode: (mode) => {
+    if (stageCast.state.crewMode !== mode) stageCast.toggleCrewMode();
+    syncHud();
+  },
+  setSwapMode: (mode) => {
+    appState.swapMode = mode === 'BEAT_1' ? 'BEAT_1' : 'INSTANT';
+    syncHud();
+  },
+  getStatus: () => ({
+    venue: getActiveVenue().id,
+    camera: cameraRig.getActivePreset().id,
+    swapMode: appState.swapMode,
+    swapQueued: appState.swapQueued,
+    debugVisible: debugOverlay.isVisible(),
+    clipCount: debugOverlay.getClips().length,
+    bpm: clock.state.bpm,
+  }),
+};
+
+// ============================================================================
+// 4. MAIN ANIMATION LOOP
+// ============================================================================
+let lastNow = performance.now();
+let lastPresetId = cameraRig.getActivePreset().id;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(0.1, Math.max(0.001, (now - lastNow) / 1000));
+  lastNow = now;
+
+  const clockState = clock.tick(now);
+
+  // Execute queued Beat-1 venue hot-swap cleanly on the bar downbeat!
+  if (appState.swapQueued && clockState.barChanged) {
+    mountVenue(appState.venueIndex + 1, true);
+  }
+
+  const venue = getActiveVenue();
+  venue.update(clockState);
+  lightingRig.update(clockState);
+  stageCast.update(clockState);
+
+  const camReport = cameraRig.update(clockState, venue.anchors, dt);
+  if (camReport.preset.id !== lastPresetId) {
+    lastPresetId = camReport.preset.id;
+    syncHud();
+  }
+
+  debugOverlay.update(camReport, clockState);
+  hud.updateLive(clockState, camReport, debugOverlay.isVisible());
+
+  if (composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+requestAnimationFrame(animate);

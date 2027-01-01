@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>3D Staging — Soundstage Engine</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2305070c'/><polygon points='16,4 28,16 16,28 4,16' fill='%2300e5ff'/></svg>" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="stage-canvas-host" aria-label="3D Nightclub Soundstage"></div>
+    <div id="swap-flash" aria-hidden="true"></div>
+
+    <div id="hud-root">
+      <!-- TOP STATUS STRIP -->
+      <header id="top-bar">
+        <div class="top-left">
+          <div class="brand-chip">3D STAGING</div>
+          <div class="venue-meta">
+            <span id="venue-name">CONCRETE BUNKER</span>
+            <span id="venue-tagline">Underground Brutalist Warehouse</span>
+          </div>
+        </div>
+
+        <div class="top-center">
+          <div class="beat-strip" aria-label="Beat Indicator">
+            <span id="beat-dot-0" class="beat-dot"></span>
+            <span id="beat-dot-1" class="beat-dot"></span>
+            <span id="beat-dot-2" class="beat-dot"></span>
+            <span id="beat-dot-3" class="beat-dot"></span>
+            <span id="bar-readout">BAR 01 · B1</span>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <span id="clip-badge" class="status-pill clear">AIRSPACE CLEAR · 0 CLIPS</span>
+          <button id="btn-debug" class="pill-btn" type="button" title="Toggle X-Ray Lanes & Camera Rails (D)">
+            <span class="key-hint">D</span><span>X-RAY</span>
+          </button>
+          <button id="btn-hide-hud" class="pill-btn icon-pill" type="button" title="Hide HUD (H)">
+            HIDE
+          </button>
+        </div>
+      </header>
+
+      <!-- DEBUG TELEMETRY BANNER (VISIBLE WHEN X-RAY IS ON) -->
+      <div id="telemetry-strip">
+        <span class="legend-chip cyan">LOW LANE y≈0.25</span>
+        <span class="legend-chip magenta">HIGH LANE y≈0.78</span>
+        <span class="legend-chip gold">SWOOP ATRIUM</span>
+        <span id="telemetry-text">CAM: CROWD_GLIDE</span>
+      </div>
+
+      <!-- RESTORE HUD PILL -->
+      <button id="btn-show-hud" class="pill-btn" type="button" title="Show HUD (H)">
+        SHOW HUD
+      </button>
+
+      <!-- BOTTOM VJ CONTROL DOCK -->
+      <footer id="bottom-dock">
+        <!-- ROW 1: HERO VENUE SWAP + 5 PHRASE-LOCKED CAMERAS -->
+        <div class="dock-row primary-row">
+          <div class="swap-cluster">
+            <button id="btn-swap-venue" class="hero-swap-btn" type="button" title="Hot-Swap Club Mid-Flight (V)">
+              <span class="swap-title"><span class="key-hint dark">V</span> SWAP CLUB</span>
+              <span id="swap-btn-sub" class="swap-sub">NEXT: TERRACE</span>
+            </button>
+            <button id="btn-swap-mode" class="pill-btn" type="button" title="Toggle Instant vs Beat-1 Venue Swap (Q)">
+              SWAP: INSTANT
+            </button>
+          </div>
+
+          <div class="cam-cluster">
+            <div id="cam-buttons" class="cam-buttons"></div>
+            <button id="btn-auto-cam" class="pill-btn" type="button" title="Auto-Cycle Cameras Every 4 Bars (A)">
+              AUTO: OFF
+            </button>
+            <button id="btn-cam-cut" class="pill-btn" type="button" title="Smooth Glide vs Instant Cut">
+              SWITCH: GLIDE
+            </button>
+          </div>
+        </div>
+
+        <!-- ROW 2: CAST, LIGHTS, BPM CLOCK -->
+        <div class="dock-row secondary-row">
+          <div class="util-group">
+            <button id="btn-crew" class="pill-btn" type="button" title="Toggle Solo JNCO Raver Kid vs 3-Raver Crew">
+              CAST: HERO JNCO
+            </button>
+            <button id="btn-lights" class="pill-btn" type="button" title="Cycle Lighting Rig Intensity">
+              LIGHTS: HIGH
+            </button>
+          </div>
+
+          <div class="clock-group">
+            <button id="btn-bpm-down" class="pill-btn bpm-step" type="button" aria-label="Decrease BPM">−</button>
+            <div class="bpm-box">
+              <span id="bpm-value">124</span>
+              <span class="bpm-label">BPM</span>
+            </div>
+            <button id="btn-bpm-up" class="pill-btn bpm-step" type="button" aria-label="Increase BPM">+</button>
+            <button id="btn-beat-one" class="pill-btn accent-btn" type="button" title="Snap Downbeat to Beat 1 (Space)">
+              BEAT 1
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
