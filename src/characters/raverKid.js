@@ -590,125 +590,277 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
   capGroup.add(topButton);
 
   // =========================================================================
-  // BEAT-SYNCED 3D RAVE CHOREOGRAPHY (4-Move Phrase Cycle with Smooth Blending)
+  // BEAT-SYNCED 3D RAVE CHOREOGRAPHY — LOOSE FULL-BODY GROOVE + RAVER HOP!
+  // 4-Move Phrase Cycle:
+  //   0: 90s Raver Hop / Melbourne Running Man (real airborne pop + big knee drive!)
+  //   1: JNCO T-Step Side Glide (big lateral travel + hip/foot pivot + liquid arms)
+  //   2: Deep Bass Bounce & Sky Wave (squishy crouch-to-pop + shoulder rolls + high arms)
+  //   3: Miami Two-Step Swagger + Bar-4 360° Spin Flourish
   // =========================================================================
   const curPose = {
     initialized: false,
-    pelvisX: 0, pelvisY: 0.90, pelvisRotY: 0, pelvisRotZ: 0,
+    pelvisX: 0, pelvisY: 0.90, pelvisZ: 0,
+    pelvisRotX: 0, pelvisRotY: 0, pelvisRotZ: 0,
     torsoRotX: 0, torsoRotY: 0, torsoRotZ: 0,
     headRotX: 0, headRotY: 0, headRotZ: 0,
-    lHipX: 0, rHipX: 0, lKneeX: 0.28, rKneeX: 0.28, lHipZ: -0.09, rHipZ: 0.09,
-    lShX: -0.45, lShZ: -0.28, lElX: -1.15,
-    rShX: -0.45, rShZ: 0.28, rElX: -1.15,
+    lHipX: 0, rHipX: 0, lHipY: 0, rHipY: 0, lHipZ: -0.09, rHipZ: 0.09,
+    lKneeX: 0.28, rKneeX: 0.28,
+    lFootX: 0, rFootX: 0,
+    lShYPos: 0.44, rShYPos: 0.44,
+    lShX: -0.45, lShY: 0, lShZ: -0.28, lElX: -1.15,
+    rShX: -0.45, rShY: 0, rShZ: 0.28, rElX: -1.15,
   };
 
   function update(clockState) {
     const t = clockState.totalBeats + phaseOffset;
     const beatPhase = (t % 1 + 1) % 1;
-    // Continuous fast-attack envelope (no 1-frame teleport pop on Beat 1/2/3/4!)
     const kick = smoothBeatKick(beatPhase);
-    const moveIdx = Math.floor(clockState.totalBars / 4) % 4; // Changes groove every 4 bars
+    // Delayed secondary kick (0.14 beats behind) gives torso & head realistic human whip/lag!
+    const lagKick = smoothBeatKick((t - 0.14) % 1);
+    const moveIdx = Math.floor(clockState.totalBars / 4) % 4;
+    const barInMove = clockState.totalBars % 4;
 
-    const halfWave = Math.sin(t * Math.PI);        // 2-beat cycle
-    const fullWave = Math.sin(t * Math.PI * 0.5);  // 4-beat cycle
-    const doubleWave = Math.sin(t * Math.PI * 2);  // 1-beat cycle
+    const halfWave = Math.sin(t * Math.PI);              // 2-beat alternating cycle
+    const halfCos = Math.cos(t * Math.PI);
+    const fullWave = Math.sin(t * Math.PI * 0.5);        // 4-beat phrase sway
+    const fullCos = Math.cos(t * Math.PI * 0.5);
+    const doubleWave = Math.sin(t * Math.PI * 2);        // 1-beat pulse
+    const lagHalfWave = Math.sin((t - 0.15) * Math.PI);  // delayed follow-through
 
-    // Master knee-bounce vertical drop on every kick
-    const bounce = Math.abs(Math.sin(t * Math.PI)) * 0.095 + kick * 0.032;
-    let pelvisX = fullWave * 0.10;
-    const pelvisY = 0.90 - bounce;
-    const pelvisRotY = halfWave * 0.22;
-    const pelvisRotZ = -fullWave * 0.07;
+    // Airborne hop curve: pops upward cleanly on the "and" upbeat (beatPhase ≈ 0.5),
+    // lands deep into the knees on the kick (beatPhase ≈ 0.0)
+    const hopArc = Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 1.6);
 
-    // Smooth head bob (baseball cap brim grooves naturally on every beat!)
-    const headRotX = 0.05 + kick * 0.21;
-    const headRotY = -halfWave * 0.22;
-    const headRotZ = fullWave * 0.08;
+    // Base target pose variables
+    let pelvisX = fullWave * 0.24;
+    let pelvisY = 0.87 - kick * 0.09 + hopArc * 0.06;
+    let pelvisZ = halfCos * 0.08;
+    let pelvisRotX = 0.04;
+    let pelvisRotY = halfWave * 0.34;
+    let pelvisRotZ = -fullWave * 0.11;
 
-    // Torso counter-groove
-    const torsoRotX = 0.05 + bounce * 0.48;
-    const torsoRotY = -halfWave * 0.18;
-    const torsoRotZ = fullWave * 0.10;
+    // Loose counter-rotating torso (twists opposite hips for authentic groove!)
+    let torsoRotX = 0.08 + kick * 0.16;
+    let torsoRotY = -lagHalfWave * 0.34;
+    let torsoRotZ = fullWave * 0.18;
 
-    // Default leg groove (modulated per move)
-    let lHipX = -0.14 - bounce * 1.4;
-    let rHipX = -0.14 - bounce * 1.4;
-    let lKneeX = 0.28 + bounce * 2.6;
-    let rKneeX = 0.28 + bounce * 2.6;
-    let lHipZ = -0.09;
-    let rHipZ = 0.09;
+    // Head with juicy delayed swagger bob & chill tilt
+    let headRotX = 0.04 + lagKick * 0.28;
+    let headRotY = -lagHalfWave * 0.28;
+    let headRotZ = fullWave * 0.16;
 
-    // Arm joints
-    let lShX = -0.45, lShZ = -0.28, lElX = -1.15;
-    let rShX = -0.45, rShZ = 0.28, rElX = -1.15;
+    // Articulated legs (big stride + hip yaw + ankle flex!)
+    let lHipX = -0.25, rHipX = -0.25;
+    let lHipY = -0.10, rHipY = 0.10;
+    let lHipZ = -0.12, rHipZ = 0.12;
+    let lKneeX = 0.45, rKneeX = 0.45;
+    let lFootX = -0.10, rFootX = -0.10;
+
+    // Expressive shoulders (asymmetric shrug bounce + 3-axis loose arms!)
+    let lShYPos = 0.44 + halfWave * 0.032 - kick * 0.015;
+    let rShYPos = 0.44 - halfWave * 0.032 - kick * 0.015;
+    let lShX = -0.65, lShY = 0.15, lShZ = -0.38, lElX = -1.10;
+    let rShX = -0.65, rShY = -0.15, rShZ = 0.38, rElX = -1.10;
 
     if (moveIdx === 0) {
-      // MOVE 0: Classic House Bounce & Alternating Fist Pumps
-      const alt = Math.sin(t * Math.PI);
-      lHipX = -0.18 - Math.max(0, alt) * 0.22 - bounce;
-      rHipX = -0.18 - Math.max(0, -alt) * 0.22 - bounce;
-      lKneeX = 0.32 + Math.max(0, alt) * 0.38 + bounce * 2.0;
-      rKneeX = 0.32 + Math.max(0, -alt) * 0.38 + bounce * 2.0;
+      // =====================================================================
+      // MOVE 0: 90s RAVER HOP / MELBOURNE RUNNING MAN!
+      // True airborne hop on every upbeat + massive knee drive & back-slide!
+      // =====================================================================
+      const leftForward = halfWave; // +1 on even beats (L forward), -1 on odd beats (R forward)
+      const stride = Math.sin(t * Math.PI);
+      const liftPhase = Math.max(0, Math.sin(beatPhase * Math.PI)); // peaks mid-hop!
 
-      lShX = -0.95 - alt * 0.55;
-      lShZ = -0.35 - Math.abs(alt) * 0.18;
-      lElX = -1.25 + alt * 0.35;
+      // Real vertical hop: crouch down to 0.77m on kick landing, spring UP to 1.03m mid-hop!
+      pelvisY = 0.83 - kick * 0.07 + Math.pow(liftPhase, 1.35) * 0.19;
+      pelvisX = fullWave * 0.26;
+      pelvisZ = Math.cos(t * Math.PI * 2) * 0.11;
+      pelvisRotX = 0.09 + kick * 0.08;
+      pelvisRotY = stride * 0.42;
+      pelvisRotZ = -stride * 0.12;
 
-      rShX = -0.95 + alt * 0.55;
-      rShZ = 0.35 + Math.abs(alt) * 0.18;
-      rElX = -1.25 - alt * 0.35;
+      // Forward-leaning aggressive raver torso counter-twisting against the stride
+      torsoRotX = 0.16 + kick * 0.14 - liftPhase * 0.08;
+      torsoRotY = -stride * 0.48;
+      torsoRotZ = stride * 0.16;
+
+      headRotX = -0.04 + lagKick * 0.30;
+      headRotY = stride * 0.18;
+      headRotZ = -stride * 0.14;
+
+      // Huge Running Man leg split: front knee drives HIGH, back leg kicks straight back!
+      const lFront = Math.max(0, leftForward);
+      const rFront = Math.max(0, -leftForward);
+      lHipX = -0.92 * lFront + 0.56 * rFront - liftPhase * 0.25;
+      rHipX = -0.92 * rFront + 0.56 * lFront - liftPhase * 0.25;
+      lKneeX = 1.25 * lFront + 0.32 * rFront + liftPhase * 0.45;
+      rKneeX = 1.25 * rFront + 0.32 * lFront + liftPhase * 0.45;
+      lHipY = -0.18 - lFront * 0.16;
+      rHipY = 0.18 + rFront * 0.16;
+      lHipZ = -0.16 - liftPhase * 0.08;
+      rHipZ = 0.16 + liftPhase * 0.08;
+      // Heel-toe flash on the chunky skate sneakers
+      lFootX = lFront * 0.35 - rFront * 0.42;
+      rFootX = rFront * 0.35 - lFront * 0.42;
+
+      // Big opposite-arm runner pump with loose wrist/elbow whip!
+      lShX = -0.45 - rFront * 1.15 + lFront * 0.55;
+      lShY = 0.28 + rFront * 0.35;
+      lShZ = -0.42 - liftPhase * 0.22;
+      lElX = -1.45 + lFront * 0.55;
+
+      rShX = -0.45 - lFront * 1.15 + rFront * 0.55;
+      rShY = -0.28 - lFront * 0.35;
+      rShZ = 0.42 + liftPhase * 0.22;
+      rElX = -1.45 + rFront * 0.55;
     } else if (moveIdx === 1) {
-      // MOVE 1: 90s Rave Shuffle Step (flares those JNCOs out!)
-      const step = Math.sin(t * Math.PI);
-      lHipX = -0.42 * Math.max(0, step) + 0.18 * Math.max(0, -step);
-      rHipX = -0.42 * Math.max(0, -step) + 0.18 * Math.max(0, step);
-      lKneeX = 0.65 * Math.max(0, step) + 0.18;
-      rKneeX = 0.65 * Math.max(0, -step) + 0.18;
-      lHipZ = -0.14 - Math.abs(step) * 0.08;
-      rHipZ = 0.14 + Math.abs(step) * 0.08;
+      // =====================================================================
+      // MOVE 1: JNCO T-STEP SIDE GLIDE + LIQUID RAVE ARMS!
+      // Wide side-to-side beach/floor glide with flared sideways leg kicks!
+      // =====================================================================
+      const travel = Math.sin(t * Math.PI * 0.5); // glides ±0.62m across floor!
+      const kickOut = Math.sin(t * Math.PI);
+      const goRight = Math.cos(t * Math.PI * 0.5) >= 0;
 
-      // Flowing liquid rave arms
-      lShX = -0.65 + Math.sin(t * Math.PI) * 0.55;
-      lShZ = -0.55 + Math.cos(t * Math.PI * 0.5) * 0.35;
-      lElX = -1.05 - Math.sin(t * Math.PI + 0.8) * 0.45;
+      pelvisX = travel * 0.62;
+      pelvisY = 0.85 - kick * 0.08 + hopArc * 0.12;
+      pelvisZ = Math.sin(t * Math.PI) * 0.08;
+      pelvisRotY = (goRight ? 0.35 : -0.35) + kickOut * 0.22;
+      pelvisRotZ = -travel * 0.16;
 
-      rShX = -0.65 - Math.sin(t * Math.PI) * 0.55;
-      rShZ = 0.55 - Math.cos(t * Math.PI * 0.5) * 0.35;
-      rElX = -1.05 + Math.sin(t * Math.PI + 0.8) * 0.45;
+      torsoRotX = 0.12 + kick * 0.12;
+      torsoRotY = -pelvisRotY * 0.75;
+      torsoRotZ = travel * 0.24;
+
+      headRotX = 0.06 + lagKick * 0.24;
+      headRotY = -pelvisRotY * 0.45;
+      headRotZ = -travel * 0.18;
+
+      // Iconic T-Step: one leg pumps sideways flaring the giant JNCO cuff, stance foot twists!
+      const sideKick = Math.abs(kickOut);
+      if (goRight) {
+        lHipZ = -0.18 - sideKick * 0.52;
+        lHipX = -0.45 * sideKick;
+        lKneeX = 0.85 * sideKick + 0.18;
+        lHipY = -0.35 * sideKick;
+        rHipZ = 0.12;
+        rHipX = -0.22 - kick * 0.25;
+        rKneeX = 0.44 + kick * 0.45;
+        rHipY = kickOut * 0.45; // stance foot heel-toe pivot!
+      } else {
+        rHipZ = 0.18 + sideKick * 0.52;
+        rHipX = -0.45 * sideKick;
+        rKneeX = 0.85 * sideKick + 0.18;
+        rHipY = 0.35 * sideKick;
+        lHipZ = -0.12;
+        lHipX = -0.22 - kick * 0.25;
+        lKneeX = 0.44 + kick * 0.45;
+        lHipY = kickOut * 0.45;
+      }
+
+      // Flowing 90s liquid-rave figure-8 arms with glowing kandi trails!
+      lShX = -0.85 + Math.sin(t * Math.PI) * 0.82;
+      lShY = 0.35 + Math.cos(t * Math.PI * 0.5) * 0.45;
+      lShZ = -0.68 - Math.cos(t * Math.PI) * 0.42;
+      lElX = -1.15 - Math.sin(t * Math.PI + 0.9) * 0.65;
+
+      rShX = -0.85 - Math.sin(t * Math.PI) * 0.82;
+      rShY = -0.35 - Math.cos(t * Math.PI * 0.5) * 0.45;
+      rShZ = 0.68 + Math.cos(t * Math.PI) * 0.42;
+      rElX = -1.15 + Math.sin(t * Math.PI + 0.9) * 0.65;
     } else if (moveIdx === 2) {
-      // MOVE 2: Hands-Up Drop Hype (kandi bracelets flying high!)
+      // =====================================================================
+      // MOVE 2: DEEP BASS DROP BOUNCE & HANDS-UP SKY HYPE!
+      // Deep squishy knee-drop into explosive upward jump + wide arm waves!
+      // =====================================================================
       const pump = 0.5 + 0.5 * doubleWave;
-      lHipX = -0.22 - bounce * 1.6;
-      rHipX = -0.22 - bounce * 1.6;
-      lKneeX = 0.44 + bounce * 3.0;
-      rKneeX = 0.44 + bounce * 3.0;
-      lHipZ = -0.15;
-      rHipZ = 0.15;
+      pelvisX = fullWave * 0.32;
+      // Big dramatic crouch-to-hop vertical range (0.74m -> 1.02m!)
+      pelvisY = 0.82 - kick * 0.10 + hopArc * 0.18;
+      pelvisZ = fullCos * 0.12;
+      pelvisRotY = halfWave * 0.38;
+      pelvisRotZ = -fullWave * 0.14;
 
-      lShX = -2.45 - pump * 0.38;
-      lShZ = -0.35 - halfWave * 0.18;
-      lElX = -0.45 - (1 - pump) * 0.45;
+      torsoRotX = 0.04 + kick * 0.22 - hopArc * 0.14;
+      torsoRotY = -lagHalfWave * 0.36;
+      torsoRotZ = fullWave * 0.22;
 
-      rShX = -2.45 - pump * 0.38;
-      rShZ = 0.35 - halfWave * 0.18;
-      rElX = -0.45 - (1 - pump) * 0.45;
+      headRotX = -0.06 + lagKick * 0.32;
+      headRotY = -lagHalfWave * 0.30;
+      headRotZ = fullWave * 0.20;
+
+      // Wide powerful rave stance with big knee bounce & alternating heel pops
+      lHipX = -0.35 - kick * 0.42 + Math.max(0, halfWave) * 0.12;
+      rHipX = -0.35 - kick * 0.42 + Math.max(0, -halfWave) * 0.12;
+      lKneeX = 0.68 + kick * 0.72 - hopArc * 0.35;
+      rKneeX = 0.68 + kick * 0.72 - hopArc * 0.35;
+      lHipZ = -0.24 - kick * 0.08;
+      rHipZ = 0.24 + kick * 0.08;
+      lHipY = -0.24;
+      rHipY = 0.24;
+
+      // Both kandi-stacked arms flying high & swaying wide overhead!
+      lShYPos = 0.46 + hopArc * 0.03;
+      rShYPos = 0.46 + hopArc * 0.03;
+      lShX = -2.35 - pump * 0.55;
+      lShY = 0.25;
+      lShZ = -0.45 - fullWave * 0.38;
+      lElX = -0.55 - (1 - pump) * 0.58;
+
+      rShX = -2.35 - pump * 0.55;
+      rShY = -0.25;
+      rShZ = 0.45 - fullWave * 0.38;
+      rElX = -0.55 - (1 - pump) * 0.58;
     } else {
-      // MOVE 3: Cool Miami Two-Step Groove (one hand high, one hand low chill)
-      pelvisX = fullWave * 0.22;
-      lHipZ = -0.14 - Math.max(0, fullWave) * 0.12;
-      rHipZ = 0.14 + Math.max(0, -fullWave) * 0.12;
+      // =====================================================================
+      // MOVE 3: MIAMI HOUSE SWAGGER + BAR-4 360° SPIN FLOURISH!
+      // Loose hip-sway groove, shoulder dips, and a smooth 360° spin on Bar 4!
+      // =====================================================================
+      const spinT = barInMove === 3 ? ((t % 4) / 4) : 0;
+      // Smooth quintic 360° spin across the final bar of the 4-bar phrase
+      const spinEase = spinT * spinT * spinT * (spinT * (spinT * 6 - 15) + 10);
+      const spinAngle = barInMove === 3 ? spinEase * Math.PI * 2 : 0;
 
-      lShX = -0.35 + halfWave * 0.25;
-      lShZ = -0.28;
-      lElX = -0.95;
+      pelvisX = fullWave * 0.42;
+      pelvisY = 0.85 - kick * 0.09 + hopArc * 0.11;
+      pelvisZ = Math.sin(t * Math.PI) * 0.12;
+      pelvisRotY = spinAngle + halfWave * 0.44;
+      pelvisRotZ = -fullWave * 0.15;
 
-      rShX = -1.75 - kick * 0.30;
-      rShZ = 0.32 + fullWave * 0.25;
-      rElX = -0.72 + kick * 0.22;
+      torsoRotX = 0.10 + kick * 0.16;
+      torsoRotY = -lagHalfWave * 0.42;
+      torsoRotZ = fullWave * 0.24;
+
+      headRotX = 0.05 + lagKick * 0.28;
+      headRotY = -lagHalfWave * 0.34;
+      headRotZ = fullWave * 0.22;
+
+      // Big Swagger Step-Touch + alternating knee kick
+      const lStep = Math.max(0, halfWave);
+      const rStep = Math.max(0, -halfWave);
+      lHipX = -0.58 * lStep - 0.12;
+      rHipX = -0.58 * rStep - 0.12;
+      lKneeX = 0.92 * lStep + 0.22;
+      rKneeX = 0.92 * rStep + 0.22;
+      lHipZ = -0.18 - Math.max(0, fullWave) * 0.28;
+      rHipZ = 0.18 + Math.max(0, -fullWave) * 0.28;
+      lHipY = -0.22 - lStep * 0.25;
+      rHipY = 0.22 + rStep * 0.25;
+
+      // One arm high pumping/pointing, other arm low grooving & swinging across chest!
+      lShX = -0.55 + halfWave * 0.65;
+      lShY = 0.45 + halfWave * 0.35;
+      lShZ = -0.45 - Math.abs(fullWave) * 0.25;
+      lElX = -1.25 + halfWave * 0.45;
+
+      rShX = -1.85 - kick * 0.48;
+      rShY = -0.30;
+      rShZ = 0.48 + fullWave * 0.42;
+      rElX = -0.78 + kick * 0.42;
     }
 
-    // Smooth blend factor so 4-bar move switches glide seamlessly with zero limb pops
-    const blend = curPose.initialized ? 0.24 : 1.0;
+    // Smooth blend factor so 4-bar move switches glide seamlessly (skip blending spinAngle wrap!)
+    const blend = curPose.initialized ? 0.26 : 1.0;
     curPose.initialized = true;
 
     const sm = (key, target) => {
@@ -716,8 +868,21 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
       return curPose[key];
     };
 
-    pelvis.position.set(sm('pelvisX', pelvisX), sm('pelvisY', pelvisY), 0);
-    pelvis.rotation.set(0, sm('pelvisRotY', pelvisRotY), sm('pelvisRotZ', pelvisRotZ));
+    const px = sm('pelvisX', pelvisX);
+    const py = sm('pelvisY', pelvisY);
+    const pz = sm('pelvisZ', pelvisZ);
+    pelvis.position.set(px, py, pz);
+
+    // Handle 360° spin without wrap-back interpolation artifact
+    if (moveIdx === 3 && barInMove === 3) {
+      curPose.pelvisRotY = pelvisRotY;
+    } else {
+      // Normalize angle cleanly back near 0 after a 360° spin
+      while (curPose.pelvisRotY > Math.PI) curPose.pelvisRotY -= Math.PI * 2;
+      while (curPose.pelvisRotY < -Math.PI) curPose.pelvisRotY += Math.PI * 2;
+      curPose.pelvisRotY += (pelvisRotY - curPose.pelvisRotY) * blend;
+    }
+    pelvis.rotation.set(sm('pelvisRotX', pelvisRotX), curPose.pelvisRotY, sm('pelvisRotZ', pelvisRotZ));
 
     torso.rotation.set(sm('torsoRotX', torsoRotX), sm('torsoRotY', torsoRotY), sm('torsoRotZ', torsoRotZ));
     headJoint.rotation.set(sm('headRotX', headRotX), sm('headRotY', headRotY), sm('headRotZ', headRotZ));
@@ -726,22 +891,28 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
     const fRHipX = sm('rHipX', rHipX);
     const fLKneeX = sm('lKneeX', lKneeX);
     const fRKneeX = sm('rKneeX', rKneeX);
-    leftLeg.hipJoint.rotation.set(fLHipX, 0, sm('lHipZ', lHipZ));
-    rightLeg.hipJoint.rotation.set(fRHipX, 0, sm('rHipZ', rHipZ));
+    leftLeg.hipJoint.rotation.set(fLHipX, sm('lHipY', lHipY), sm('lHipZ', lHipZ));
+    rightLeg.hipJoint.rotation.set(fRHipX, sm('rHipY', rHipY), sm('rHipZ', rHipZ));
     leftLeg.kneeJoint.rotation.x = fLKneeX;
     rightLeg.kneeJoint.rotation.x = fRKneeX;
 
-    // Keep sneakers mostly level with floor
-    leftLeg.footJoint.rotation.x = -(fLHipX + fLKneeX) * 0.55;
-    rightLeg.footJoint.rotation.x = -(fRHipX + fRKneeX) * 0.55;
+    // Expressive ankle/sneaker flex + floor leveling
+    leftLeg.footJoint.rotation.x = -(fLHipX + fLKneeX) * 0.52 + sm('lFootX', lFootX);
+    rightLeg.footJoint.rotation.x = -(fRHipX + fRKneeX) * 0.52 + sm('rFootX', rFootX);
 
-    leftArm.shoulder.rotation.set(sm('lShX', lShX), 0, sm('lShZ', lShZ));
+    // Shoulder shrug height + 3-axis loose arms!
+    leftArm.shoulder.position.y = sm('lShYPos', lShYPos);
+    rightArm.shoulder.position.y = sm('rShYPos', rShYPos);
+    leftArm.shoulder.rotation.set(sm('lShX', lShX), sm('lShY', lShY), sm('lShZ', lShZ));
     leftArm.elbow.rotation.x = sm('lElX', lElX);
-    rightArm.shoulder.rotation.set(sm('rShX', rShX), 0, sm('rShZ', rShZ));
+    rightArm.shoulder.rotation.set(sm('rShX', rShX), sm('rShY', rShY), sm('rShZ', rShZ));
     rightArm.elbow.rotation.x = sm('rElX', rElX);
 
-    // Pulse ground halo & neon piping slightly on kick
-    floorHalo.material.opacity = 0.22 + kick * 0.36;
+    // Ground halo tracks right beneath his feet and tightens subtly when airborne on hops!
+    floorHalo.position.set(px, 0.018, pz);
+    const airScale = Math.max(0.72, 1.0 - Math.max(0, py - 0.90) * 1.4);
+    floorHalo.scale.setScalar(airScale);
+    floorHalo.material.opacity = (0.22 + kick * 0.36) * airScale;
     stitchMat.emissiveIntensity = 1.15 + kick * 0.85;
   }
 
@@ -817,20 +988,31 @@ export function createBoothDJ() {
   body.add(rightArm);
 
   let smoothRightArmX = Math.PI * 0.34;
+  let smoothLeftArmX = Math.PI * 0.34;
 
   function update(clockState) {
     const t = clockState.totalBeats;
     const kick = smoothBeatKick(clockState.beatPhase);
-    body.position.y = 0.94 - kick * 0.055;
-    head.rotation.x = 0.10 + kick * 0.22;
-    head.rotation.y = Math.sin(t * Math.PI * 0.5) * 0.25;
+    const sway = Math.sin(t * Math.PI * 0.5);
+    body.position.y = 0.94 - kick * 0.075;
+    body.position.x = sway * 0.14;
+    body.rotation.z = -sway * 0.10;
+    body.rotation.y = Math.sin(t * Math.PI) * 0.18;
+    head.rotation.x = 0.08 + kick * 0.28;
+    head.rotation.y = -sway * 0.28;
+    head.rotation.z = sway * 0.12;
     // Alternating DJ hand working EQ knobs / fist pump on drops (smoothly blended)
-    const targetRightArmX = (clockState.totalBars % 4 === 3)
-      ? -Math.PI * 0.72 - kick * 0.22
-      : Math.PI * 0.34 + Math.sin(t * Math.PI) * 0.08;
-    smoothRightArmX += (targetRightArmX - smoothRightArmX) * 0.2;
+    const isDropBar = clockState.totalBars % 4 === 3;
+    const targetRightArmX = isDropBar
+      ? -Math.PI * 0.78 - kick * 0.30
+      : Math.PI * 0.34 + Math.sin(t * Math.PI) * 0.12;
+    const targetLeftArmX = (clockState.totalBars % 8 === 7)
+      ? -Math.PI * 0.74 - kick * 0.26
+      : Math.PI * 0.34 - Math.sin(t * Math.PI) * 0.12;
+    smoothRightArmX += (targetRightArmX - smoothRightArmX) * 0.22;
+    smoothLeftArmX += (targetLeftArmX - smoothLeftArmX) * 0.22;
     rightArm.rotation.x = smoothRightArmX;
-    leftArm.rotation.x = Math.PI * 0.34 - Math.sin(t * Math.PI) * 0.08;
+    leftArm.rotation.x = smoothLeftArmX;
   }
 
   return { root, update };
