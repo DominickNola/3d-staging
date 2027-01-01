@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createStageClock } from './clock.js?v=4';
 import { createCameraRig } from './cameraRig.js?v=4';
 import { createLightingRig } from './lightingRig.js?v=4';
-import { createStageCast } from './characters/raverKid.js?v=4';
+import { createStageCast } from './characters/raverKid.js?v=5';
 import { createBunkerVenue } from './venues/bunkerVenue.js?v=4';
 import { createTerraceVenue } from './venues/terraceVenue.js?v=4';
 import { createDebugOverlay } from './debugOverlay.js?v=4';

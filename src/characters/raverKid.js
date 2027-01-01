@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import { vecToWorld } from '../stageSpace.js?v=4';
 
 /**
+ * Continuous fast-attack, snappy-decay beat envelope [0..1].
+ * Rises smoothly over the first 9% of each beat (~43ms at 124 BPM) instead of
+ * teleporting 0 -> 1 in a single frame, eliminating jerky 1-frame head snaps!
+ */
+function smoothBeatKick(beatPhase) {
+  const p = ((beatPhase % 1) + 1) % 1;
+  const attack = 0.09;
+  if (p < attack) {
+    const u = p / attack;
+    return u * u * (3 - 2 * u);
+  }
+  const d = (p - attack) / (1 - attack);
+  return Math.pow(1 - d, 2.5);
+}
+
+/**
  * Colorway presets for our 3D Raver Kid cast.
  * Hero defaults to the signature Miami Night Out JNCO indigo + cyan + gold palette.
  */
@@ -445,25 +461,32 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
   // =========================================================================
   // HEAD + 90s WRAPAROUND SHADES + ICONIC FITTED BASEBALL CAP
   // =========================================================================
+  // Seated directly inside the shirt collar (shirt top = 0.50m) so nodding
+  // or tilting never exposes a floating gap between neck and collar!
   const headJoint = new THREE.Group();
-  headJoint.position.set(0, 0.54, 0);
+  headJoint.position.set(0, 0.49, 0);
   torso.add(headJoint);
 
-  // Neck
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.10, 10), skinMat);
-  neck.position.y = 0.03;
+  // Rounded neck base tucked cleanly inside the collar ring
+  const neckBase = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), skinMat);
+  neckBase.position.y = 0.0;
+  headJoint.add(neckBase);
+
+  // Deep-seated neck cylinder extending from inside the torso up into the skull
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.080, 0.16, 12), skinMat);
+  neck.position.y = 0.065;
   headJoint.add(neck);
 
   // Stylized head sphere
   const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat);
-  headMesh.position.y = 0.175;
+  headMesh.position.y = 0.20;
   headMesh.scale.set(0.95, 1.06, 1.0);
   headJoint.add(headMesh);
 
   // Subtle ears
   for (const eside of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), skinMat);
-    ear.position.set(eside * 0.138, 0.165, -0.01);
+    ear.position.set(eside * 0.138, 0.19, -0.01);
     ear.scale.set(0.5, 1.0, 0.8);
     headJoint.add(ear);
   }
@@ -473,7 +496,7 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
     new THREE.CylinderGeometry(0.148, 0.148, 0.055, 16, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
     shadesMat
   );
-  shadesVisor.position.set(0, 0.185, 0.018);
+  shadesVisor.position.set(0, 0.21, 0.018);
   headJoint.add(shadesVisor);
 
   // Glowing top brow rim of shades
@@ -483,12 +506,12 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
   );
   shadesRim.rotation.x = Math.PI / 2;
   shadesRim.rotation.z = Math.PI * 0.16;
-  shadesRim.position.set(0, 0.212, 0.018);
+  shadesRim.position.set(0, 0.237, 0.018);
   headJoint.add(shadesRim);
 
   // --- ICONIC BASEBALL CAP ---
   const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.215, 0);
+  capGroup.position.set(0, 0.24, 0);
   // Slight jaunty tilt!
   capGroup.rotation.x = -0.09;
   capGroup.rotation.z = 0.04;
@@ -567,34 +590,45 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
   capGroup.add(topButton);
 
   // =========================================================================
-  // BEAT-SYNCED 3D RAVE CHOREOGRAPHY (4-Move Phrase Cycle)
+  // BEAT-SYNCED 3D RAVE CHOREOGRAPHY (4-Move Phrase Cycle with Smooth Blending)
   // =========================================================================
+  const curPose = {
+    initialized: false,
+    pelvisX: 0, pelvisY: 0.90, pelvisRotY: 0, pelvisRotZ: 0,
+    torsoRotX: 0, torsoRotY: 0, torsoRotZ: 0,
+    headRotX: 0, headRotY: 0, headRotZ: 0,
+    lHipX: 0, rHipX: 0, lKneeX: 0.28, rKneeX: 0.28, lHipZ: -0.09, rHipZ: 0.09,
+    lShX: -0.45, lShZ: -0.28, lElX: -1.15,
+    rShX: -0.45, rShZ: 0.28, rElX: -1.15,
+  };
+
   function update(clockState) {
     const t = clockState.totalBeats + phaseOffset;
     const beatPhase = (t % 1 + 1) % 1;
-    const beatPulse = Math.pow(1.0 - beatPhase, 2.8);
-    const moveIdx = Math.floor(clockState.totalBars / 4) % 4; // Changes groove every 4 bars!
+    // Continuous fast-attack envelope (no 1-frame teleport pop on Beat 1/2/3/4!)
+    const kick = smoothBeatKick(beatPhase);
+    const moveIdx = Math.floor(clockState.totalBars / 4) % 4; // Changes groove every 4 bars
 
     const halfWave = Math.sin(t * Math.PI);        // 2-beat cycle
     const fullWave = Math.sin(t * Math.PI * 0.5);  // 4-beat cycle
     const doubleWave = Math.sin(t * Math.PI * 2);  // 1-beat cycle
 
     // Master knee-bounce vertical drop on every kick
-    const bounce = Math.abs(Math.sin(t * Math.PI)) * 0.10 + beatPulse * 0.04;
-    pelvis.position.y = 0.90 - bounce;
-    pelvis.position.x = fullWave * 0.10;
-    pelvis.rotation.y = halfWave * 0.22;
-    pelvis.rotation.z = -fullWave * 0.07;
+    const bounce = Math.abs(Math.sin(t * Math.PI)) * 0.095 + kick * 0.032;
+    let pelvisX = fullWave * 0.10;
+    const pelvisY = 0.90 - bounce;
+    const pelvisRotY = halfWave * 0.22;
+    const pelvisRotZ = -fullWave * 0.07;
 
-    // Head bob (makes that baseball cap brim pop cleanly on every beat!)
-    headJoint.rotation.x = 0.08 + beatPulse * 0.24;
-    headJoint.rotation.y = -halfWave * 0.24;
-    headJoint.rotation.z = fullWave * 0.10;
+    // Smooth head bob (baseball cap brim grooves naturally on every beat!)
+    const headRotX = 0.05 + kick * 0.21;
+    const headRotY = -halfWave * 0.22;
+    const headRotZ = fullWave * 0.08;
 
     // Torso counter-groove
-    torso.rotation.x = 0.06 + bounce * 0.55;
-    torso.rotation.y = -halfWave * 0.18;
-    torso.rotation.z = fullWave * 0.11;
+    const torsoRotX = 0.05 + bounce * 0.48;
+    const torsoRotY = -halfWave * 0.18;
+    const torsoRotZ = fullWave * 0.10;
 
     // Default leg groove (modulated per move)
     let lHipX = -0.14 - bounce * 1.4;
@@ -660,7 +694,7 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
       rElX = -0.45 - (1 - pump) * 0.45;
     } else {
       // MOVE 3: Cool Miami Two-Step Groove (one hand high, one hand low chill)
-      pelvis.position.x = fullWave * 0.22;
+      pelvisX = fullWave * 0.22;
       lHipZ = -0.14 - Math.max(0, fullWave) * 0.12;
       rHipZ = 0.14 + Math.max(0, -fullWave) * 0.12;
 
@@ -668,28 +702,47 @@ export function createRaverKid(style = RAVER_STYLES.HERO_JNCO, options = {}) {
       lShZ = -0.28;
       lElX = -0.95;
 
-      rShX = -1.75 - beatPulse * 0.32;
+      rShX = -1.75 - kick * 0.30;
       rShZ = 0.32 + fullWave * 0.25;
-      rElX = -0.72 + beatPulse * 0.25;
+      rElX = -0.72 + kick * 0.22;
     }
 
-    leftLeg.hipJoint.rotation.set(lHipX, 0, lHipZ);
-    rightLeg.hipJoint.rotation.set(rHipX, 0, rHipZ);
-    leftLeg.kneeJoint.rotation.x = lKneeX;
-    rightLeg.kneeJoint.rotation.x = rKneeX;
+    // Smooth blend factor so 4-bar move switches glide seamlessly with zero limb pops
+    const blend = curPose.initialized ? 0.24 : 1.0;
+    curPose.initialized = true;
+
+    const sm = (key, target) => {
+      curPose[key] += (target - curPose[key]) * blend;
+      return curPose[key];
+    };
+
+    pelvis.position.set(sm('pelvisX', pelvisX), sm('pelvisY', pelvisY), 0);
+    pelvis.rotation.set(0, sm('pelvisRotY', pelvisRotY), sm('pelvisRotZ', pelvisRotZ));
+
+    torso.rotation.set(sm('torsoRotX', torsoRotX), sm('torsoRotY', torsoRotY), sm('torsoRotZ', torsoRotZ));
+    headJoint.rotation.set(sm('headRotX', headRotX), sm('headRotY', headRotY), sm('headRotZ', headRotZ));
+
+    const fLHipX = sm('lHipX', lHipX);
+    const fRHipX = sm('rHipX', rHipX);
+    const fLKneeX = sm('lKneeX', lKneeX);
+    const fRKneeX = sm('rKneeX', rKneeX);
+    leftLeg.hipJoint.rotation.set(fLHipX, 0, sm('lHipZ', lHipZ));
+    rightLeg.hipJoint.rotation.set(fRHipX, 0, sm('rHipZ', rHipZ));
+    leftLeg.kneeJoint.rotation.x = fLKneeX;
+    rightLeg.kneeJoint.rotation.x = fRKneeX;
 
     // Keep sneakers mostly level with floor
-    leftLeg.footJoint.rotation.x = -(lHipX + lKneeX) * 0.55;
-    rightLeg.footJoint.rotation.x = -(rHipX + rKneeX) * 0.55;
+    leftLeg.footJoint.rotation.x = -(fLHipX + fLKneeX) * 0.55;
+    rightLeg.footJoint.rotation.x = -(fRHipX + fRKneeX) * 0.55;
 
-    leftArm.shoulder.rotation.set(lShX, 0, lShZ);
-    leftArm.elbow.rotation.x = lElX;
-    rightArm.shoulder.rotation.set(rShX, 0, rShZ);
-    rightArm.elbow.rotation.x = rElX;
+    leftArm.shoulder.rotation.set(sm('lShX', lShX), 0, sm('lShZ', lShZ));
+    leftArm.elbow.rotation.x = sm('lElX', lElX);
+    rightArm.shoulder.rotation.set(sm('rShX', rShX), 0, sm('rShZ', rShZ));
+    rightArm.elbow.rotation.x = sm('rElX', rElX);
 
     // Pulse ground halo & neon piping slightly on kick
-    floorHalo.material.opacity = 0.22 + beatPulse * 0.36;
-    stitchMat.emissiveIntensity = 1.15 + beatPulse * 0.85;
+    floorHalo.material.opacity = 0.22 + kick * 0.36;
+    stitchMat.emissiveIntensity = 1.15 + kick * 0.85;
   }
 
   return {
@@ -724,12 +777,17 @@ export function createBoothDJ() {
   torso.scale.set(1.15, 1.0, 0.75);
   body.add(torso);
 
+  // Seated cleanly at torso top (y = 0.54) with an overlapping neck cylinder
   const head = new THREE.Group();
-  head.position.set(0, 0.62, 0);
+  head.position.set(0, 0.54, 0);
   body.add(head);
 
+  const djNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.078, 0.14, 10), skinMat);
+  djNeck.position.y = 0.05;
+  head.add(djNeck);
+
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), skinMat);
-  skull.position.y = 0.12;
+  skull.position.y = 0.18;
   head.add(skull);
 
   // Glowing DJ Headphones!
@@ -737,13 +795,13 @@ export function createBoothDJ() {
     new THREE.TorusGeometry(0.155, 0.018, 8, 18, Math.PI),
     neonMat
   );
-  headband.position.y = 0.13;
+  headband.position.y = 0.19;
   head.add(headband);
 
   for (const s of [-1, 1]) {
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.036, 12), neonMat);
     cup.rotation.z = Math.PI / 2;
-    cup.position.set(s * 0.155, 0.12, 0);
+    cup.position.set(s * 0.155, 0.18, 0);
     head.add(cup);
   }
 
@@ -758,16 +816,20 @@ export function createBoothDJ() {
   rightArm.rotation.x = Math.PI * 0.34;
   body.add(rightArm);
 
+  let smoothRightArmX = Math.PI * 0.34;
+
   function update(clockState) {
     const t = clockState.totalBeats;
-    const pulse = clockState.beatPulse;
-    body.position.y = 0.94 - pulse * 0.06;
-    head.rotation.x = 0.12 + pulse * 0.25;
+    const kick = smoothBeatKick(clockState.beatPhase);
+    body.position.y = 0.94 - kick * 0.055;
+    head.rotation.x = 0.10 + kick * 0.22;
     head.rotation.y = Math.sin(t * Math.PI * 0.5) * 0.25;
-    // Alternating DJ hand working EQ knobs / fist pump on drops
-    rightArm.rotation.x = (clockState.totalBars % 4 === 3)
-      ? -Math.PI * 0.72 - pulse * 0.25
+    // Alternating DJ hand working EQ knobs / fist pump on drops (smoothly blended)
+    const targetRightArmX = (clockState.totalBars % 4 === 3)
+      ? -Math.PI * 0.72 - kick * 0.22
       : Math.PI * 0.34 + Math.sin(t * Math.PI) * 0.08;
+    smoothRightArmX += (targetRightArmX - smoothRightArmX) * 0.2;
+    rightArm.rotation.x = smoothRightArmX;
     leftArm.rotation.x = Math.PI * 0.34 - Math.sin(t * Math.PI) * 0.08;
   }
 
