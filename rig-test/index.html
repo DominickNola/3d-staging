@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>3D Staging — Touring Rig &amp; GPU Limit Test</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2305070c'/><polygon points='16,4 28,16 16,28 4,16' fill='%2300e5ff'/></svg>"
+    />
+    <link rel="stylesheet" href="styles.css?v=1" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+          "@three.ez/instanced-mesh": "https://cdn.jsdelivr.net/npm/@three.ez/instanced-mesh@0.3.16/build/index.js",
+          "bvh.js": "https://cdn.jsdelivr.net/npm/bvh.js@0.0.13/build/index.js",
+          "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.3.1/dist/spark.module.js",
+          "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.5/lib/three-vrm.module.min.js",
+          "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js",
+          "talkinghead/dynamicbones": "https://cdn.jsdelivr.net/npm/@met4citizen/talkinghead@1.8.2/modules/dynamicbones.mjs"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="canvas-host" aria-label="Touring Rig Limit Test Viewport"></div>
+
+    <!-- ALWAYS-VISIBLE TELEMETRY & BENCHMARK BAR -->
+    <header id="telemetry-bar">
+      <div class="bar-top">
+        <div class="title-cluster">
+          <a class="back-link" href="../" title="Back to Live 3D Staging">← LIVE</a>
+          <span class="brand-tag">RIG LIMIT TEST</span>
+          <span id="status-pill" class="status-pill">Initializing...</span>
+        </div>
+
+        <div class="beat-cluster">
+          <span id="bdot-0" class="bdot on"></span>
+          <span id="bdot-1" class="bdot"></span>
+          <span id="bdot-2" class="bdot"></span>
+          <span id="bdot-3" class="bdot"></span>
+        </div>
+
+        <div class="action-cluster">
+          <button id="btn-soak" class="hud-btn" type="button">START 2M SOAK</button>
+          <button id="btn-copy-report" class="hud-btn cta" type="button">COPY BENCHMARK REPORT</button>
+          <button id="btn-toggle-dock" class="hud-btn" type="button">HIDE CONTROLS</button>
+        </div>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric"><span class="t-lbl">FPS</span><span id="t-fps" class="t-val ok">--</span></div>
+        <div class="metric"><span class="t-lbl">AVG</span><span id="t-avg" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">1% LOW</span><span id="t-low" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">SPIKE</span><span id="t-spike" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">FRAME</span><span id="t-ft" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">DRAWS</span><span id="t-draws" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">TRIS</span><span id="t-tris" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">SPLATS</span><span id="t-splats" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">MEM</span><span id="t-mem" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">BUF</span><span id="t-res" class="t-val">--</span></div>
+        <div class="metric"><span class="t-lbl">SOAK</span><span id="t-soak" class="t-val">IDLE</span></div>
+      </div>
+    </header>
+
+    <!-- 5-AXIS STRESS MATRIX CONTROL DOCK -->
+    <aside id="control-dock" aria-label="5-Axis Limit Test Controls">
+      <!-- ROW 1: COMPLEXITY TIER + HEADCOUNTS -->
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <span class="grp-lbl">TIER</span>
+          <button class="pill" data-group="tier" data-val="1" type="button">T1 LIGHT</button>
+          <button class="pill active" data-group="tier" data-val="2" type="button">T2 PBR</button>
+          <button class="pill" data-group="tier" data-val="3" type="button">T3 HERO+PHYS</button>
+          <button class="pill" data-group="tier" data-val="4" type="button">T4 SPLAT</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">MAIN</span>
+          <button class="pill" data-group="main" data-val="0" type="button">0</button>
+          <button class="pill active" data-group="main" data-val="1" type="button">1</button>
+          <button class="pill" data-group="main" data-val="3" type="button">3</button>
+          <button class="pill" data-group="main" data-val="6" type="button">6</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">CROWD</span>
+          <button class="pill active" data-group="crowd" data-val="0" type="button">0</button>
+          <button class="pill" data-group="crowd" data-val="10" type="button">10</button>
+          <button class="pill" data-group="crowd" data-val="20" type="button">20</button>
+          <button class="pill" data-group="crowd" data-val="50" type="button">50</button>
+        </div>
+      </div>
+
+      <!-- ROW 2: TIGHT-CAM DJ CLOSE-UP LOOKS -->
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <span class="grp-lbl">DJ LOOK</span>
+          <button class="pill active" data-group="dj" data-val="PBR_GLB" type="button">A: PBR .GLB</button>
+          <button class="pill" data-group="dj" data-val="GVRM_SPLAT" type="button">B: T4 SPLAT</button>
+          <button class="pill" data-group="dj" data-val="RIM_SILHOUETTE" type="button">C1: RIM SILH</button>
+          <button class="pill" data-group="dj" data-val="MATTE_NOIR" type="button">C2: MATTE NOIR</button>
+          <button class="pill" data-group="dj" data-val="LIQUID_CHROME" type="button">C3: CHROME</button>
+          <button class="pill" data-group="dj" data-val="SMOKED_GLASS" type="button">C4: SMOKED GLASS</button>
+        </div>
+      </div>
+
+      <!-- ROW 3: STAGE FX + CAMERA STRESS + RESOLUTION -->
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <span class="grp-lbl">STAGE FX</span>
+          <button class="pill active" data-group="fx" data-val="BARE" type="button">BARE</button>
+          <button class="pill" data-group="fx" data-val="FULL" type="button">FULL STAGE FX</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">CAM</span>
+          <button class="pill active" data-group="cam" data-val="STATIC" type="button">STATIC</button>
+          <button class="pill" data-group="cam" data-val="BOOTH TIGHT" type="button">BOOTH TIGHT</button>
+          <button class="pill" data-group="cam" data-val="ORBIT" type="button">ORBIT</button>
+          <button class="pill" data-group="cam" data-val="FAST SWOOP" type="button">FAST SWOOP</button>
+          <button class="pill" data-group="cam" data-val="BEAT CUT" type="button">BEAT CUT</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">RES</span>
+          <button class="pill active" data-group="res" data-val="iPad" type="button">iPad</button>
+          <button class="pill" data-group="res" data-val="1x DPR" type="button">1x DPR</button>
+          <button class="pill" data-group="res" data-val="1080p" type="button">1080p</button>
+          <button class="pill" data-group="res" data-val="4K" type="button">4K</button>
+        </div>
+      </div>
+
+      <!-- ROW 4: BPM + MOTION TRANSITIONS + BODY LAYERING -->
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <span class="grp-lbl">BPM</span>
+          <button class="pill" data-group="bpm" data-val="115" type="button">115</button>
+          <button class="pill active" data-group="bpm" data-val="124" type="button">124</button>
+          <button class="pill" data-group="bpm" data-val="140" type="button">140</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">MOTION</span>
+          <button id="btn-drop" class="pill accent" type="button">MOVE: GROOVE →</button>
+          <button id="btn-beat1" class="pill" type="button">BEAT 1</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="grp-lbl">LAYERS</span>
+          <button class="pill active" data-layer="1" type="button">HEAD</button>
+          <button class="pill active" data-layer="2" type="button">ARMS</button>
+          <button class="pill active" data-layer="4" type="button">LEGS</button>
+        </div>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="src/main.js?v=6"></script>
+  </body>
+</html>
